@@ -1,0 +1,10 @@
+Folio is independent software licensed under GNU GPL version 3. See LICENSE.
+Corresponding source: https://github.com/crabclawai-coder/folio
+
+Folio bundles BlockNote (including the GPLv3 multi-column extension), Electron,
+React, Mantine, Lucide, KaTeX and other open-source components. Their original
+licences and notices apply. See the locked dependency manifest, bundled
+licences, Chromium notices and lucide-LICENSE.txt. Map geometry is based on
+world-atlas and Natural Earth. The optional Glimmer and Whisper models and
+their runtimes are downloaded separately. No third-party model is distributed.
+Notion is a trademark of its owner. Folio has no affiliation with Notion.

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Folio Web Clipper",
+  "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7LCJzSB95CLfoSQkJSLIUBwiFbXJT4bLjx8w8nLuSVDviud4Q5L1ehZuIHZCNa28UpM1lLEXE2qeSJRVLgpWyMWr6ezF565UTFTm670epoLlvGe3is3Xu2QwQC4cpfvgF00YBbeKiapTRfRvSIUkyFUBOY6sIXy1b+On+c4tjjzeST4QoNvmud8uu0SMhqoOO/k6yTLfmahNF+If4OmDS9xIrOI43C4iKhNZzRZ6KR7pPd2xR/VeQ/gtHlO0bVd9tzK7XVwmwz/j0XNqxfkKlCCwVt5C2+gPg5mqMslSV4A7QF7VdmYMtDwR85F9P1rPEPU2W7I0/21HTf7kjXq/3wIDAQAB",
+  "description": "Review the current page or selection in your private Folio workspace on this Mac.",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "icons": {
+    "16": "16.png",
+    "32": "32.png",
+    "128": "128.png"
+  },
+  "action": {
+    "default_title": "Clip to Folio",
+    "default_popup": "popup.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+F",
+        "mac": "MacCtrl+Shift+F"
+      }
+    }
+  }
+}

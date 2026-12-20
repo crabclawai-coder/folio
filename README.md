@@ -1,0 +1,44 @@
+# Folio
+
+**A local-first Notion alternative for Apple silicon Macs.** Write notes, organise projects, search attachments and ask questions about your work. Your workspace lives in SQLite and ordinary files on your Mac. There’s no Folio account, subscription or hosted block quota.
+
+[Download Folio for Mac](https://github.com/crabclawai-coder/folio/releases/latest) · [Build from source](docs/Development.md) · [Import a Notion export](docs/Verification.md) · [Connect Codex](docs/Codex.md)
+
+![Folio Home with fictional projects](docs/images/home.png)
+
+## Get started
+
+Download `Folio-1.14.0-mac-arm64.zip` from Releases, extract it and move **Folio.app** to the Applications folder in your home directory. This community build is ad hoc signed and has no Apple notarisation. macOS may block a downloaded build. If so, use the [source build instructions](docs/Development.md). The core app runs without Node, Codex or the AI models once packaged.
+
+On a fresh Mac, Folio opens **Welcome to Folio**, its only example page. The screenshots here use fictional projects. Existing workspaces stay intact when you update. Start typing, press **⌘ N** for a new page or open **Templates** to create a project tracker.
+
+| Try this | How |
+| --- | --- |
+| Write and organise | Type **/** for blocks and **@** to link pages. Add columns, tabs, maths, images, video or a checklist. |
+| Find a note | Press **⌘ K** and search for a phrase. Use filters or jump to a block link. |
+| Manage a project | Press **⌘ ⌥ N** to create a database. Add properties, formulas, relations, rollups and saved views. |
+| See what’s next | Open **My tasks** or **Calendar**. Plan dependencies and move or resize dates on a timeline. |
+| Work across windows | Press **⌘ ⇧ N**. Edit a page beside a project board. |
+| Collect research | Copy a link or a passage and press **⌘ ⌥ V**. Extract text from images and PDFs on your Mac. |
+| Recover work | Open version history or the Bin. Use Settings to export a complete ZIP or an offline HTML library. |
+
+## Optional AI and integrations
+
+- **Glimmer** runs a local language model on demand. Press **⌘ J** to work with selected notes and files. Preview database autofill before accepting changes.
+- **Whisper** transcribes imported recordings locally. Review the transcript and save it alongside your meeting notes.
+- **Codex** can use the 92-tool MCP server to search, read, create and edit local records even when the window is closed. Try “Use Folio to list my overdue tasks with links.”
+- **Web Clipper** offers an optional browser button for reviewing clips.
+
+See [installation and model requirements](docs/Development.md), [the full feature guide](docs/Features.md) and [the MCP reference](docs/Codex.md).
+
+## Your workspace
+
+Back up your work under **Settings**. ZIPs and HTML exports contain readable content. Keep a separate copy on a protected drive. [Recovery guide](docs/Recovery.md)
+
+Folio is for one Mac user. It supports local imports and exports. Hosted sharing, multi-user collaboration, live Notion synchronisation, browser embeds and hosted agents are outside its scope. Formatting and formulas can differ after conversion. Connecting a cloud assistant makes the content you request available in that session. Use the optional local assistant for on-device processing.
+
+## Development and licence
+
+Built with TypeScript, Electron, React, BlockNote and SQLite. Run `npm ci` and `npm run check` on a development Mac. Please use synthetic data when reporting bugs. Do not upload workspaces, private exports or credentials.
+
+Released under GPL-3.0-only. See LICENSE and NOTICE.txt. Folio is an independent project, unaffiliated with Notion. Optional third-party models are downloaded separately and have their own terms.

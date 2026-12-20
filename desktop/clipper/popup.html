@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save to Folio</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="32.png" width="28" height="28" alt="" /><strong>Folio</strong><span>On this Mac</span>
+    </header>
+    <main>
+      <label>Page title<input id="title" maxlength="500" autocomplete="off" spellcheck="false" /></label>
+      <p id="website"></p>
+      <label
+        >Save<select id="kind">
+          <option value="article">Page text and links</option>
+          <option value="selection">Selected text</option>
+          <option value="link">Link only</option>
+        </select></label
+      >
+      <output id="status" aria-live="polite">Checking this tab…</output>
+      <button id="save" disabled>Review in Folio</button>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

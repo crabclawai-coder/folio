@@ -1,0 +1,93 @@
+import { _electron as electron } from 'playwright'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+const root = mkdtempSync(join(tmpdir(), 'folio-wiki-ui-'))
+const app = await electron.launch({
+  ...(process.argv[2] ? { executablePath: resolve(process.argv[2]), args: [] } : { args: ['.'] }),
+  env: { ...process.env, FOLIO_HOME: root },
+})
+const page = await app.firstWindow()
+const ui = (op, args) => page.evaluate(([o, a]) => window.folio.run(o, a), [op, args])
+const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
+const tab = (name) => page.getByRole('tab', { name, exact: true }).click()
+const errors = []
+try {
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.locator('.home-view').waitFor()
+  const hub = await ui('create', { title: 'Studio handbook', icon: '📚', markdown: 'Welcome to the studio.' })
+  const guide = await ui('create', { title: 'Setting up your desk', parent: hub.id })
+  await ui('create', { title: 'First day checklist', parent: guide.id })
+  const kit = await ui('create', { title: 'Borrowing equipment', parent: hub.id })
+  await ui('reviewPage', { id: kit.id, rev: kit.rev, change: { owner: 'Operations', action: 'verify' } })
+  const hours = await ui('create', { title: 'Hours and holidays', parent: hub.id })
+  await ui('reviewPage', { id: hours.id, rev: hours.rev, change: { action: 'verify' } })
+  await ui('update', { id: hours.id, rev: 2, patch: { title: 'Holidays and travel' } })
+  await page.reload()
+  await page.locator('aside .tree').filter({ hasText: 'Studio handbook' }).first().click()
+  const options = async () => {
+    await click('Page options')
+    await click('Wiki and verification')
+  }
+  await options()
+  await click('Turn into wiki')
+  await tab('All pages')
+  const list = page.locator('.review-target')
+  assert.equal(await list.count(), 4)
+  await tab('Pages I own')
+  assert.equal(await list.count(), 3)
+  await tab('Needs review')
+  assert.equal(await list.count(), 1)
+  await tab('All pages')
+  await page.getByLabel('Filter by owner').selectOption('Operations')
+  assert.equal(await list.count(), 1)
+  await page.getByLabel('Filter by owner').selectOption('')
+  await page
+    .locator('.review-line')
+    .filter({ hasText: /^Setting up your desk/ })
+    .getByText('Unverified')
+    .click()
+  await page.getByLabel('Keep verified').selectOption('30')
+  await click('Verify page')
+  await page.getByText('Verified', { exact: true }).nth(1).waitFor()
+  if (process.env.FOLIO_PREVIEW) await page.screenshot({ path: 'build/wiki.png' })
+  await list.filter({ hasText: /^Setting up your desk/ }).click()
+  const opened = page.locator('article[data-id="' + guide.id + '"]')
+  await opened.locator('.wiki-meta .wiki-status.verified').waitFor()
+  await opened.getByLabel('Page title').fill('Setting up your workspace')
+  await opened.locator('.wiki-meta .wiki-status.changed').waitFor()
+  await page.getByTitle('Open wiki').click()
+  await tab('Needs review')
+  assert.equal(await list.count(), 2)
+  await tab('Home')
+  await page.locator('.bn-editor').getByText('Welcome to the studio.').waitFor()
+  await options()
+  await click('Undo wiki')
+  await page.locator('.wiki-tabs').waitFor({ state: 'detached' })
+  assert.equal((await ui('index')).pages.length, 5)
+  await page.locator('aside nav button').first().click()
+  await click('Filters')
+  await page.getByLabel('Search verification').selectOption('verified')
+  await page.locator('.result .verified-badge').waitFor()
+  assert.equal(await page.locator('.result').count(), 1)
+  await page.keyboard.press('Escape')
+  await click('Settings')
+  await click('Wikis and page reviews')
+  await page.getByLabel('Filter by verification').selectOption('changed')
+  assert.equal(await list.count(), 2)
+  await click('Close')
+  await page.locator('aside').getByText('Inbox', { exact: true }).click()
+  await page.locator('.page-list-line .wiki-status.changed').first().waitFor()
+  assert.equal(await page.locator('.page-list-line .wiki-status.changed').count(), 2)
+  assert.deepEqual(errors, [])
+  console.log('Wiki navigation, filtered views, verification, changed content, search and Inbox passed')
+} catch (e) {
+  await page.screenshot({ path: 'build/wiki-error.png' })
+  console.log('Renderer errors', errors)
+  throw e
+} finally {
+  await app.close()
+  rmSync(root, { recursive: true, force: true })
+}
