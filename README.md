@@ -12,6 +12,21 @@ Version 1.16 adds sprint planning, combined database views, page action buttons,
 
 ## Get started
 
+### Updating from the official Folio 1.14.0 download
+
+[Download the 4.2 MB patch for Apple silicon](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-Patch-1.14.0-to-1.16.0-mac-arm64.zip) · [Patch checksum](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-Patch-1.14.0-to-1.16.0-mac-arm64.zip.sha256)
+
+1. Quit Folio with **⌘Q**. Allow 700 MB of free disk space.
+2. Unzip the patch and open **Update Folio to 1.16.0**. Check the app location and click **Update Folio**.
+3. Choose **Show in Finder**. Select the new **Folio** app and press **⌘C**. Open **Drag Folio here**, press **⌘V** and choose **Replace**.
+4. Open Folio from Applications. The update folder in your Home directory contains **Previous version**, a copy of the original app. Your workspace is stored separately. A copy of the app is not a backup of your notes.
+
+This patch only accepts the unmodified 1.14.0 release. It leaves workspace files, local models and the optional Codex bridge alone. [Bridge update instructions](https://github.com/crabclawai-coder/folio/blob/v1.16.0/docs/Development.md#codex-and-mcp). The patch and full app are ad hoc signed and lack Apple notarisation. If macOS blocks the patch, use the full download or build from source.
+
+### New installation or other versions
+
+[Download the full Folio 1.16.0 app for Apple silicon](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-1.16.0-mac-arm64.zip) (124.7 MB).
+
 Download the latest Mac arm64 ZIP from Releases, extract it and move **Folio.app** to the Applications folder in your home directory. This community build is ad hoc signed and has no Apple notarisation. macOS may block a downloaded build. If so, use the [source build instructions](docs/Development.md). The core app runs without Node, Codex or the AI models once packaged.
 
 On a fresh Mac, Folio opens **Welcome to Folio**, its only example page. The screenshots here use fictional projects. Existing workspaces stay intact when you update. Start typing, press **⌘ N** for a new page or open **Templates** to create a project tracker.
