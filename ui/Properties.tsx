@@ -3,6 +3,7 @@ import { RecordFields } from './RecordLayout'
 import { FillSettings } from './Autofill'
 import { fillTypes, checkOptions } from '../core/autofill'
 import { FormulaPreview } from './FormulaPreview'
+import { RichResult } from './RichResult'
 import { parseFormula } from '../core/formula'
 import { useRef, useState } from 'react'
 import {
@@ -80,12 +81,14 @@ export function Property({
   change,
   locked = false,
   button,
+  rich,
   p,
 }: {
   f: Field
   v: Value
   change: (v: Value) => void
   locked?: boolean
+  rich?: import('../core/formula').Fragment[]
   button?: (set: Values) => void
   p?: Page | Summary
 }) {
@@ -115,6 +118,7 @@ export function Property({
         {f.name}
       </Btn>
     )
+  if (f.type === 'formula' && rich?.length) return <RichResult parts={rich} />
   if (computedTypes.includes(f.type))
     return (
       <span className={'cell-read ' + (s.startsWith('#Error') ? 'danger' : '')} title={s}>
@@ -455,6 +459,7 @@ export function PageProperties({ p, inPanel = false }: { p: Page; inPanel?: bool
           f={f}
           p={p}
           v={get(p, f.name)}
+          rich={get.rich(p, f.name)}
           locked={p.locked}
           change={(v) => draft({ props: { [f.name]: v } })}
           button={(props) => update(p.id, { props })}

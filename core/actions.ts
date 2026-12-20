@@ -11,10 +11,11 @@ import {
   pageUrl,
 } from './types'
 import { calculator, savedRows, typed } from './compute'
+import { locateBlock } from './content'
 import { parseMarkdown } from './blocks'
 import { createHash } from 'node:crypto'
 
-export const stepKinds = ['set', 'add', 'edit', 'append', 'comment', 'open'] as const
+export const stepKinds = ['set', 'add', 'child', 'edit', 'append', 'comment', 'open'] as const
 export interface ButtonStep {
   type: (typeof stepKinds)[number]
   field?: string
@@ -27,14 +28,29 @@ export interface ButtonStep {
   text?: string
   open?: boolean
 }
-export function runButton(db: Workspace, key: string, property: string, expected: number, confirm?: string) {
+export function runButton(
+  db: Workspace,
+  key: string,
+  property: string,
+  expected: number,
+  confirm?: string,
+  blockId?: string,
+) {
   function build() {
     const row = db.get(key)
     if (row.rev !== expected) throw Error('This row changed. Preview it again.')
-    if (row.kind !== 'row' || !row.parent || row.template || row.locked)
+    if ((!blockId && (row.kind !== 'row' || !row.parent)) || row.template || row.locked)
       throw Error('Choose a normal unlocked row.')
-    const host = db.get(row.parent)
-    const field = host.db?.fields.find((f) => f.type === 'button' && f.name === property)
+    const host = blockId ? row : db.get(row.parent!)
+    let field = host.db?.fields.find((f) => f.type === 'button' && f.name === property)
+    if (blockId) {
+      const { item } = locateBlock(row.blocks, blockId)
+      if (item.type !== 'button' || !item.props?.recipe || row.db)
+        throw Error('Choose an action button on this page.')
+      const config = JSON.parse(item.props.recipe)
+      if (config.name !== property || !Array.isArray(config.steps)) throw Error('This action button changed.')
+      field = { type: 'button', name: config.name, steps: config.steps, confirmation: config.confirmation }
+    }
     if (!field || host.locked) throw Error('Choose a button in an unlocked database.')
     const steps = field.steps || []
     if (steps.length > 30) throw Error('Use no more than 30 steps.')
@@ -114,7 +130,19 @@ export function runButton(db: Workspace, key: string, property: string, expected
     let openId = ''
     for (const step of steps) {
       switch (step.type) {
+        case 'child':
+          additions.push({
+            parent: row.id,
+            rev: row.rev,
+            databaseTitle: row.title,
+            title: expand(step.title) || 'Untitled',
+            markdown: expand(step.text),
+            props: {},
+            open: !!step.open,
+          })
+          break
         case 'set':
+          if (blockId) throw Error('Edit row properties using a database button.')
           Object.assign(edit(row).props, values(step, host.db!))
           break
         case 'append':
@@ -144,7 +172,8 @@ export function runButton(db: Workspace, key: string, property: string, expected
         case 'edit': {
           const dest = target(step),
             view = dest.db.views.find((v) => v.id === step.view)
-          if (!view) throw Error('Choose a saved view of rows to edit.')
+          if (!view || ['dashboard', 'form', 'combined'].includes(view.type))
+            throw Error('Choose a single database view of rows to edit.')
           const selected = savedRows(
             pages.filter((p) => p.kind === 'row' && !p.template && p.parent === dest.id),
             view,
@@ -168,6 +197,7 @@ export function runButton(db: Workspace, key: string, property: string, expected
       rev: row.rev,
       property,
       databaseRevision: host.rev,
+      blockId,
       rows,
       additions,
       comments,

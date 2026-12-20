@@ -111,6 +111,30 @@ export function PlotSettings({
           {group &&
             ['date', 'created_time', 'last_edited_time'].includes(group.type) &&
             pick('Date interval', 'period', periods, undefined, 'day')}
+          {v.chart !== 'ring' &&
+            pick(
+              'Split by',
+              'splitBy',
+              fields
+                .filter(
+                  (f) =>
+                    f.name !== v.group && ['checkbox', 'status', 'select', 'text', 'person'].includes(f.type),
+                )
+                .map((f) => f.name),
+              'One series',
+              '',
+              true,
+            )}
+          {v.splitBy && v.chart !== 'line' && v.chart !== 'ring' && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!v.stacked}
+                onChange={(e) => update({ stacked: e.target.checked })}
+              />{' '}
+              Stack columns
+            </label>
+          )}
           {pick('Sort values', 'rank', ['default', 'largest', 'smallest'], undefined, 'default')}
           <label className="field-check">
             <input
@@ -350,8 +374,17 @@ function Chart({ db, view, rows, get, visible }: ViewProps) {
   const [selection, select] = useState<number | null>(null)
   const [q, find] = useState('')
   const [limit, more] = useState(60)
-  const { data, total, exceedsLimit } = series(db, rows, view, get, pages)
-  const picked = selection === null ? null : selection < 0 ? { label: 'All records', rows } : data[selection]
+  const [part, pickPart] = useState<{ i: number; key: string }>()
+  const { data, total, exceedsLimit, parts, categories } = series(db, rows, view, get, pages)
+  const point = part ? parts[part.i]?.find((c) => c.key === part.key) : undefined
+  const picked =
+    point && part
+      ? { ...point, label: data[part.i].label + ' · ' + point.label }
+      : selection === null
+        ? null
+        : selection < 0
+          ? { label: 'All records', rows }
+          : data[selection]
   const format = (v: number | null) =>
     v === null
       ? '—'
@@ -422,9 +455,22 @@ function Chart({ db, view, rows, get, visible }: ViewProps) {
           Showing the first {limit} of {data.length} groups. The total includes all records.
         </small>
       )}
+      {categories.length > 0 && categories.length <= 12 && (
+        <Comparison
+          data={data.slice(0, limit)}
+          parts={parts}
+          keys={categories}
+          plot={view}
+          choose={(i, key) => pickPart({ i, key })}
+          format={format}
+        />
+      )}
+      {categories.length > 12 && (
+        <small>More than 12 series. Showing overall values only. Filter the view for a breakdown.</small>
+      )}
       <Graph
         data={data.slice(0, limit)}
-        style={view.chart || 'bars'}
+        style={categories.length && categories.length <= 12 ? 'bars' : view.chart || 'bars'}
         format={format}
         total={total}
         select={select}
@@ -441,6 +487,7 @@ function Chart({ db, view, rows, get, visible }: ViewProps) {
           width={820}
           close={() => {
             select(null)
+            pickPart(undefined)
             find('')
           }}
         >
@@ -480,7 +527,9 @@ function WidgetEditor({
   const patch = (data: Partial<Widget>) => set({ ...w, ...data })
   const source = w.source ? pages.find((p) => p.id === w.source) : host
   const fields = source?.db?.fields || []
-  const views = source?.db?.views.filter((v) => v.type !== 'dashboard' && v.type !== 'form') || []
+  const views =
+    source?.db?.views.filter((v) => v.type !== 'dashboard' && v.type !== 'combined' && v.type !== 'form') ||
+    []
   return (
     <Modal
       title="Edit widget"
@@ -509,6 +558,7 @@ function WidgetEditor({
                 view: undefined,
                 filters: [],
                 metric: undefined,
+                splitBy: undefined,
                 measure: undefined,
                 group: undefined,
               })
@@ -830,6 +880,134 @@ export function ReportView({ search, ...props }: ViewProps & { search: string })
           }}
         />
       )}
+    </div>
+  )
+}
+function Comparison({
+  data,
+  parts,
+  keys,
+  plot,
+  choose,
+  format,
+}: {
+  data: Data
+  parts: ReturnType<typeof series>['parts']
+  keys: string[]
+  plot: Plot
+  choose: (i: number, key: string) => void
+  format: (value: number | null) => string
+}) {
+  const line = plot.chart === 'line',
+    stacked = !line && plot.stacked
+  const colour = (i: number) => [...palette, '#be6188', '#6873c2', '#9d714e', '#5d954f', '#457a93'][i]
+  let min = 0,
+    max = 0
+  const step = 605 / Math.max(1, data.length),
+    w = (step * 0.76) / (stacked ? 1 : keys.length)
+  const cells = data.map((d, i) => {
+    let up = 0,
+      down = 0
+    return keys.map((k, j) => {
+      const point = parts[i].find((p) => p.key === k)
+      if (!point || point.value === null) return
+      const amount = point.value,
+        base = stacked ? (amount >= 0 ? up : down) : 0,
+        end = base + amount
+      if (amount < 0) down = end
+      else up = end
+      min = Math.min(min, end)
+      max = Math.max(max, end)
+      const x = 66 + (i + 0.5) * step + (line || stacked ? 0 : (j - (keys.length - 1) / 2) * w)
+      return { x, base, end, amount, k, j, i, label: d.label + ' · ' + point.label + ' · ' + format(amount) }
+    })
+  })
+  const y = (n: number) => 182 - ((n - min) * 160) / (max - min || 1)
+  return (
+    <div className="comparison">
+      <svg
+        className="report-graphic"
+        viewBox="0 0 690 285"
+        role="group"
+        aria-label={'Breakdown by ' + plot.splitBy}
+      >
+        {[...new Set([max, 0, min])].map((n) => (
+          <g key={n}>
+            <line x1="66" x2="671" y1={y(n)} y2={y(n)} stroke="#819598" strokeOpacity=".45" />
+            <text x="60" y={y(n) + 4} textAnchor="end" fill="#809496" fontSize="11">
+              {format(n)}
+            </text>
+          </g>
+        ))}
+        {line &&
+          keys.map((k, j) => (
+            <path
+              key={k}
+              stroke={colour(j)}
+              strokeWidth="2.4"
+              fill="none"
+              d={cells
+                .map((r, i) => (r[j] ? (cells[i - 1]?.[j] ? 'L' : 'M') + r[j]!.x + ' ' + y(r[j]!.end) : ''))
+                .join(' ')}
+            />
+          ))}
+        {cells.flat().map(
+          (p) =>
+            p && (
+              <g
+                key={p.i + '-' + p.j}
+                fill={colour(p.j)}
+                role="button"
+                tabIndex={0}
+                aria-label={p.label}
+                style={{ cursor: 'pointer' }}
+                onClick={() => choose(p.i, p.k)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') choose(p.i, p.k)
+                }}
+              >
+                <title>{p.label}</title>
+                {line ? (
+                  <circle cx={p.x} cy={y(p.end)} r="4.6" />
+                ) : (
+                  <rect
+                    x={p.x - w * 0.46}
+                    width={w * 0.92}
+                    y={Math.min(y(p.base), y(p.end))}
+                    height={Math.max(1, Math.abs(y(p.end) - y(p.base)))}
+                    rx="1"
+                  />
+                )}
+              </g>
+            ),
+        )}
+        {data.map(
+          (d, i) =>
+            i % Math.ceil(data.length / 7) === 0 && (
+              <text
+                key={i}
+                x={66 + (i + 0.5) * step}
+                y="203"
+                fontSize="11"
+                textAnchor="middle"
+                fill="#819598"
+              >
+                {d.label.slice(0, 11)}
+              </text>
+            ),
+        )}
+        {keys.map((k, j) => (
+          <g
+            key={k}
+            transform={'translate(' + (48 + 163 * (j % 4)) + ' ' + (225 + 19 * Math.floor(j / 4)) + ')'}
+          >
+            <circle r="5" fill={colour(j)} />
+            <text x="11" y="4" fontSize="12" fill="#819598">
+              {(k || 'Empty').slice(0, 20)}
+            </text>
+          </g>
+        ))}
+      </svg>
     </div>
   )
 }

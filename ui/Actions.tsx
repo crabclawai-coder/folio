@@ -5,6 +5,7 @@ import type { ButtonStep, runButton } from '../core/actions'
 import { Btn, Modal, FieldLabel, useApp, run } from './common'
 const labels: Record<ButtonStep['type'], string> = {
   set: 'Edit this row',
+  child: 'Create a subpage',
   add: 'Create a record',
   edit: 'Edit rows in a view',
   comment: 'Add a comment',
@@ -12,7 +13,17 @@ const labels: Record<ButtonStep['type'], string> = {
   open: 'Open a page',
 }
 type Review = Extract<ReturnType<typeof runButton>, { token: string }>
-export function ActionButton({ field, row, locked }: { field: Field; row: Summary | Page; locked: boolean }) {
+export function ActionButton({
+  field,
+  row,
+  locked,
+  blockId,
+}: {
+  blockId?: string
+  field: Field
+  row: Summary | Page
+  locked: boolean
+}) {
   const { flush, toast, reload, refresh, doc, nav } = useApp()
   const [plan, preview] = useState<Review>()
   const [busy, wait] = useState(false)
@@ -22,7 +33,8 @@ export function ActionButton({ field, row, locked }: { field: Field; row: Summar
     fail('')
     try {
       await flush()
-      const result = await run('runButton', { id: row.id, rev: row.rev, property: field.name, confirm })
+      const rev = blockId && !confirm ? (await run('get', { id: row.id })).rev : row.rev
+      const result = await run('runButton', { id: row.id, rev, property: field.name, confirm, blockId })
       if (!confirm) {
         preview(result)
         return
@@ -152,11 +164,13 @@ export function StepEditor({
                 aria-label="Action"
                 onChange={(e) => patch(i, { type: e.target.value as ButtonStep['type'] }, true)}
               >
-                {Object.entries(labels).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
+                {Object.entries(labels)
+                  .filter(([k]) => owner.db || k !== 'set')
+                  .map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
               </select>
               <span className="spacer" />
               <Btn icon={ArrowUp} disabled={!i} label="Earlier" onClick={() => move(i, i - 1)} />
@@ -180,7 +194,7 @@ export function StepEditor({
                     patch(i, { database: e.target.value || undefined, view: undefined, field: undefined })
                   }
                 >
-                  <option value="">This database</option>
+                  <option value="">{owner.db ? 'This database' : 'Choose database…'}</option>
                   {pages
                     .filter((p) => p.db && p.id !== owner.id)
                     .map((p) => (
@@ -195,11 +209,13 @@ export function StepEditor({
               <FieldLabel label="Rows in this saved view">
                 <select value={s.view || ''} onChange={(e) => patch(i, { view: e.target.value })}>
                   <option value="">Choose a view…</option>
-                  {dest?.db?.views.map((v) => (
-                    <option value={v.id} key={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
+                  {dest?.db?.views
+                    .filter((v) => !['dashboard', 'form', 'combined'].includes(v.type))
+                    .map((v) => (
+                      <option value={v.id} key={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
                 </select>
               </FieldLabel>
             )}
@@ -217,7 +233,7 @@ export function StepEditor({
                 </select>
               </FieldLabel>
             )}
-            {s.type === 'add' && (
+            {(s.type === 'add' || s.type === 'child') && (
               <>
                 <FieldLabel label="New record title">
                   <input value={s.title || ''} onChange={(e) => patch(i, { title: e.target.value })} />
@@ -274,7 +290,7 @@ export function StepEditor({
                 )}
               </>
             )}
-            {['add', 'append', 'comment'].includes(s.type) && (
+            {['add', 'child', 'append', 'comment'].includes(s.type) && (
               <FieldLabel label={s.type === 'comment' ? 'Comment' : 'Blocks in Markdown'}>
                 <textarea
                   rows={3}
@@ -289,10 +305,75 @@ export function StepEditor({
       <Btn
         icon={Plus}
         disabled={steps.length >= 30}
-        onClick={() => change({ steps: [...steps, { type: 'set' }] })}
+        onClick={() => change({ steps: [...steps, { type: owner.db ? 'set' : 'append' }] })}
       >
         Add action
       </Btn>
     </>
+  )
+}
+export function PageAction({
+  id,
+  recipe,
+  save,
+}: {
+  id: string
+  recipe: string
+  save: (value: string, label: string) => void
+}) {
+  const { doc } = useApp()
+  const [draft, edit] = useState<Field>()
+  let config: Field = { type: 'button', name: '' }
+  try {
+    const saved = JSON.parse(recipe)
+    if (typeof saved.name === 'string' && Array.isArray(saved.steps))
+      config = { name: saved.name, confirmation: saved.confirmation, type: 'button', steps: saved.steps }
+  } catch {}
+  if (!doc) return null
+  const ready = !!config.name && !!config.steps?.length
+  return (
+    <div contentEditable={false} className="row-actions" onMouseDown={(e) => e.stopPropagation()}>
+      {ready && <ActionButton row={doc} blockId={id} field={config} locked={doc.locked} />}
+      {!doc.locked && (
+        <Btn className="border" onClick={() => edit(config)}>
+          {ready ? 'Edit button' : 'Set up button'}
+        </Btn>
+      )}
+      {draft && (
+        <Modal
+          title="Page action"
+          close={() => edit(undefined)}
+          footer={
+            <>
+              <Btn onClick={() => edit(undefined)}>Cancel</Btn>
+              <Btn
+                className="primary"
+                disabled={
+                  !draft.name.trim() ||
+                  !draft.steps?.length ||
+                  draft.steps.some(
+                    (s) =>
+                      (s.type === 'add' && !s.database) ||
+                      (s.type === 'edit' && (!s.database || !s.view || !s.field)),
+                  )
+                }
+                onClick={() => {
+                  const name = draft.name.trim()
+                  save(JSON.stringify({ ...draft, name }), name)
+                  edit(undefined)
+                }}
+              >
+                Save button
+              </Btn>
+            </>
+          }
+        >
+          <FieldLabel label="Button label">
+            <input value={draft.name} onChange={(e) => edit({ ...draft, name: e.target.value })} />
+          </FieldLabel>
+          <StepEditor owner={doc} field={draft} change={(patch) => edit({ ...draft, ...patch })} />
+        </Modal>
+      )}
+    </div>
   )
 }

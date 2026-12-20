@@ -1,3 +1,4 @@
+import { labelSources } from './channels'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ export async function transcribe(db: Workspace, reference: string, language = 'e
   if (!/^(audio|video)\//.test(mediaType(file.name))) throw Error('Choose an audio or video attachment.')
   if (!['en', 'auto'].includes(language)) throw Error('Choose English or automatic language detection.')
   const dir = mkdtempSync(join(db.root, '.speech-'))
+  const dual = file.name.endsWith('.channels.weba')
   const wave = join(dir, 'audio.wav'),
     out = join(dir, 'speech')
   const controller = (active = new AbortController())
@@ -63,7 +65,7 @@ export async function transcribe(db: Workspace, reference: string, language = 'e
           '0:a:0',
           '-vn',
           '-ac',
-          '1',
+          dual ? '2' : '1',
           '-ar',
           '16000',
           '-c:a',
@@ -80,18 +82,26 @@ export async function transcribe(db: Workspace, reference: string, language = 'e
     } finally {
       closeSync(fd)
     }
-    if (statSync(wave).size > 7201 * 32000) throw Error('Choose a recording of up to two hours.')
+    if (statSync(wave).size > 7201 * (dual ? 64000 : 32000))
+      throw Error('Choose a recording of up to two hours.')
     await execute(
       engine,
       ['-m', model, '-f', wave, '-t', '4', '-l', language, '-oj', '-of', out, '-np'],
       'Whisper could not transcribe the audio on this Mac.',
     )
     const result = JSON.parse(readFileSync(out + '.json', 'utf8'))
-    const segments: { time: string; text: string }[] = result.transcription
-      .map((s: any) => ({ time: s.timestamps.from.slice(0, 8), text: String(s.text).trim() }))
+    const labels = dual ? labelSources(wave, result.transcription) : []
+    const segments: { time: string; text: string; label?: string }[] = result.transcription
+      .map((s: any, i: number) => ({
+        time: s.timestamps.from.slice(0, 8),
+        label: labels[i],
+        text: String(s.text).trim(),
+      }))
       .filter((s: any) => s.text)
     if (!segments.length) throw Error('No speech detected.')
-    const text = segments.map((s) => s.time + '  ' + s.text).join('\n')
+    const text = segments
+      .map((s) => s.time + '  ' + (s.label ? '[' + s.label + '] ' : '') + s.text)
+      .join('\n')
     return {
       file_id: file.id,
       language: result.result?.language ?? language,

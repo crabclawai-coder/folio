@@ -839,6 +839,24 @@ try {
   await call('replace_text', { ...reqReplace, replacement: 'Green', expected_count: 3 }, true)
   await call('replace_text', { ...reqReplace, replacement: 'Green', expected_count: 2 })
   assert.match((await call('fetch', { id: draftReplace.id })).markdown, /Green Green bluebell/)
+  const sp = await call('get_sprint_plan', { id: actionDb.id })
+  const planned = await call('edit_sprint', {
+    id: actionDb.id,
+    serial: sp.serial,
+    expected_revision: sp.rev,
+    change: { op: 'save', name: 'August', start: '2027-08-01', end: '2027-08-14', capacity: 8 },
+  })
+  assert.equal(planned.planning.cycles[0].name, 'August')
+  await call(
+    'edit_sprint',
+    {
+      id: actionDb.id,
+      serial: sp.serial,
+      expected_revision: sp.rev,
+      change: { op: 'start', cycle: planned.planning.cycles[0].id },
+    },
+    true,
+  )
   console.log('MCP stdio round-trip passed')
 } finally {
   await client.close()

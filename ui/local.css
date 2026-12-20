@@ -1,0 +1,152 @@
+.plan-tools {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.plan-tools select,
+.plan-tools input {
+  width: auto;
+  min-width: 108px;
+  max-width: 220px;
+}
+.plan-tools .form-field {
+  margin: 0;
+}
+.plan-panel {
+  margin: 14px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+}
+.plan-panel progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 10px;
+}
+.plan-metrics {
+  display: flex;
+  gap: 30px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  color: var(--secondary);
+}
+.plan-metrics b {
+  color: inherit;
+  font-size: 21px;
+  font-weight: 600;
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.person-load {
+  display: grid;
+  grid-template-columns: 22% 1fr 25%;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  margin: 9px 0;
+}
+.person-load progress {
+  accent-color: #5987bf;
+}
+.sprint-tasks {
+  max-height: 38vh;
+  overflow: auto;
+}
+.sprint-tasks > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+}
+.sprint-tasks button {
+  flex: 1;
+  text-align: left;
+}
+.sprint-tasks span {
+  width: 20%;
+  color: var(--muted);
+}
+.sprint-tasks b {
+  width: 55px;
+  text-align: right;
+}
+.planning-dialog summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.combined .horizontal {
+  overflow: auto;
+  max-height: 68vh;
+}
+.combined table {
+  border-collapse: collapse;
+  min-width: 100%;
+  text-align: left;
+  font-size: 14px;
+}
+.combined th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  color: var(--secondary);
+  font-weight: 500;
+  padding: 10px;
+}
+.combined td,
+.combined th {
+  border: 1px solid var(--line);
+  min-width: 158px;
+  max-width: 320px;
+}
+.combined td:nth-child(2) {
+  min-width: 250px;
+}
+.combined .cell-inner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 9px;
+}
+.combined td:first-child button {
+  max-width: 190px;
+  padding: 8px 12px;
+  color: var(--accent);
+}
+.combined td > span {
+  padding-left: 12px;
+}
+.combined input:not([type='checkbox']) {
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+}
+.combined tbody tr:hover {
+  background: var(--hover);
+}
+.formula-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rich-result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.speaker-list {
+  max-height: 260px;
+  overflow: auto;
+}
+.speaker-list .rule input {
+  flex: 0 0 152px;
+}
+.speaker-list .rule time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

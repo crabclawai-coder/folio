@@ -50,9 +50,12 @@ const [output] = await packager({
     resolve('build/DEPENDENCIES.txt'),
     resolve('docs/Folio.html'),
     resolve('build/folio-read'),
+    resolve('build/folio-mac-audio'),
   ],
   protocols: [{ name: 'Folio page link', schemes: ['folio'] }],
   extendInfo: {
+    NSAudioCaptureUsageDescription:
+      'Include audio playing on this Mac when you explicitly choose Mac audio for a meeting.',
     NSMicrophoneUsageDescription: 'Record a meeting on this Mac when you choose Start recording.',
     NSHighResolutionCapable: true,
     NSHumanReadableCopyright: 'Folio • GPL-3.0-only',

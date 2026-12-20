@@ -39,9 +39,11 @@ export function coverPosition(pos?: Focus) {
 }
 export const symbolNames = Object.keys(paths)
 export function symbolUri(input?: string) {
-  if (!input?.startsWith('symbol:')) return
-  const [, name, tint] = input.split(':')
-  if (!Object.hasOwn(paths, name) || !isTint(tint)) return
+  if (typeof input !== 'string' || !input.startsWith('symbol:')) return
+  const [, raw, colour] = input.trim().toLowerCase().split(':')
+  const name = raw.replaceAll('_', '-').replaceAll(' ', '-')
+  if (!Object.hasOwn(paths, name)) return
+  const tint = isTint(colour) ? colour : 'grey'
   const body = paths[name as keyof typeof paths]
   return (
     'data:image/svg+xml;charset=utf-8,' +

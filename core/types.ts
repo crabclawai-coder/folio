@@ -92,6 +92,7 @@ export const viewTypes = [
   'timeline',
   'chart',
   'dashboard',
+  'combined',
   'form',
   'map',
 ] as const
@@ -164,6 +165,7 @@ export interface View extends Plot {
   freezeTitle?: boolean
   id: string
   sourcePage?: string
+  sources?: { database: string; view?: string }[]
   name: string
   type: ViewType
   group?: string
@@ -190,6 +192,10 @@ export interface View extends Plot {
   wrap?: boolean
 }
 export interface Rule {
+  expressions?: string[]
+  append?: string
+  alertMinutes?: number
+  pin?: boolean
   where?: FilterGroup
   id: string
   trigger: 'create' | 'change'
@@ -199,6 +205,7 @@ export interface Rule {
   enabled: boolean
 }
 export interface Database {
+  planning?: import('./sprints').Planning
   meetings?: import('./meetings').MeetingFields
   layout?: import('./layout').RecordLayout
   title: string

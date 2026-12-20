@@ -200,6 +200,38 @@ Select **Open in new window** from a page menu or hold **⌥ ⇧** when clicking
 | ⌘ ⇧ E · ⌘ P | Export · print |
 | ⌘ B · ⌘ I · ⌘ U | Bold · italic · underline |
 
+## Using the new tools in Folio 1.16
+
+### Plan a sprint
+
+Open a database and select **Database options → Sprints and workload**. Use **Workload settings** to select an owner property and a number property for estimates. Without estimates each item counts as one. With estimates, a missing or negative value counts as zero. Folio splits the estimate evenly between the people on the same task.
+
+In **Open backlog**, choose a destination sprint with a capacity. **Suggest balanced selection** ticks up to 500 visible tasks within the spare capacity, favouring the lowest projected workload. It skips completed, blocked and zero-point tasks. Check the total and adjust the selection before choosing **Move**. The suggestion keeps task owners unchanged and may leave spare capacity.
+
+Choose **New sprint**, set dates and capacity and save it. Go to **Open backlog**, select tasks, choose the destination and move them. Start the sprint to make it current. The chart shows remaining work per owner. **Finish sprint** freezes the totals and moves unfinished work to the backlog or another planned sprint. It leaves task pages in place. One sprint can be active per database. Use a Status or checkbox field to mark tasks as done.
+
+### Work in several databases
+
+Add a **Combined** view. Under **Combined sources**, add other databases and optionally choose a saved view for each. The first database supplies the grid columns. Titles work across different title property names. A dash means that the other source lacks a visible property of the same name and type. Click a source to visit it. A cell edit saves directly to its original row. Use the named buttons above the table to add a row in a specific database. A new row may fall outside the view filters.
+
+### Compare chart series
+
+In a chart or chart widget choose **Split by** and a categorical property. Use a line chart to compare trends or **Stack columns** for a signed breakdown. Select a point or column segment to inspect its records. More than 12 series require a narrower filter. A ring or number uses one series. The PNG download includes the visible comparison.
+
+### Build an action on a page
+
+Type **/action button** on a page and choose **Set up button**. Add actions such as creating a subpage, adding text, commenting, opening a page or creating a database record. Review the actual targets before choosing **Run button**. Template buttons remain available for duplicating a reusable page.
+
+In **Database rules**, use **Add change** for each assignment. Tick **ƒ** to enter a formula such as `[Hours] * 15` using stored properties. Within a rule all expressions read the values before its changes. **More actions** can append Markdown, add a favourite or set a reminder relative to the edit. A new reminder replaces the previous page reminder. Rules can run on creation, including recurring templates.
+
+Use `style("Urgent","b","red")` and `link("Guide","https://example.org")` in formula fields for formatted text and links. Table and page properties display the formatting. Search, calculation and export use the underlying plain text. Try `join(map(list("A","B"),style(current,"b"))," / ")` to keep bold items with a plain separator.
+
+### Record meeting audio
+
+Choose **Meetings → Record meeting**. Microphone only is the default. The packaged app also supports Mac playback or both sources on macOS 14.2 and newer. Confirm agreement from everyone before recording. Mac audio includes all playing applications. Use headphones and silence unrelated apps. Allow system audio in macOS when prompted. No screen images are recorded. If there is no signal, check permission and the source before proceeding.
+
+For a recording made with both sources, Whisper labels each segment according to the louder channel. **Microphone**, **Mac audio** and **Mixed** are estimates. Under **Label speakers** you can add or correct names manually for each timestamp. No voices are matched to stored identities.
+
 ## Reports, repeat work and recording
 
 **Dashboards** · Add a Dashboard view, choose **Edit dashboard → Add widget**, select a database and optionally a source view. Choose a display, size and filters. Move, duplicate or expand the widget as needed, then **Save dashboard**. Shared filters apply where a property has the same name and type. Check the source and filter indicator on each widget. Board sub-groups are set separately in view settings.

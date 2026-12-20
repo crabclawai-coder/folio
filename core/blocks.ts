@@ -179,6 +179,7 @@ export function describeBlock(b: Block, md = false): string {
     return md
       ? (b.type === 'image' ? '!' : '') + '[' + (p.name || p.caption || b.type) + '](' + p.url + ')'
       : p.caption || p.name || b.type
+  if (b.type === 'button' && p.recipe) return p.title || 'Page action'
   if (['linkedDatabase', 'syncedPage', 'pageLink', 'button'].includes(b.type))
     return md ? '[' + (p.title || 'Linked page') + '](folio://page/' + p.page + ')' : p.title || ''
   if (b.type === 'equation') return md ? '$$' + p.tex + '$$' : p.tex || ''

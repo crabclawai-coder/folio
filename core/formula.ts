@@ -10,7 +10,12 @@ type Expr =
 type Cell = string | number | boolean | null | Cell[]
 type Bindings = Map<string, Cell>
 type Lookup = (name: string) => Value
-export type FormulaContext = { related?: (id: string, name: string) => Value; row?: string }
+export type Fragment = { text: string; marks: string[]; href?: string }
+export type FormulaContext = {
+  rich?: Fragment[]
+  related?: (id: string, name: string) => Value
+  row?: string
+}
 const rank: Record<string, number> = {
   or: 1,
   '||': 1,
@@ -382,28 +387,87 @@ export function formula(source: string, get: Lookup, ctx: FormulaContext = {}): 
   const tree = parseFormula(source)
   let remaining = 50000,
     output = 2_000_000
+  // Keep list formatting separate from the plain values used by filters and calculations.
+  const layouts = new WeakMap<Cell[], Fragment[][]>()
   function account(value: Cell) {
     bounded(value)
     output -= typeof value === 'string' ? value.length : 1
     if (output < 0) throw Error('Too much data in this formula')
     if (Array.isArray(value)) for (const v of value) account(v)
   }
-  function evaluate(expr: Expr, vars: Bindings, depth = 0): Cell {
+  function evaluate(expr: Expr, vars: Bindings, depth = 0, rich?: Fragment[]): Cell {
     if (--remaining < 0 || depth > 80) throw Error('Calculation is too complex')
     const step = (child: Expr, scope = vars) => evaluate(child, scope, depth + 1)
+    const pass = (child: Expr, scope = vars) => evaluate(child, scope, depth + 1, rich)
     function resolve(): Cell {
       if (expr.kind === 'literal') return expr.value
       if (expr.kind === 'word' && vars.has(expr.name)) return vars.get(expr.name)!
       if (expr.kind !== 'apply') return get(expr.name)
       const { name, args } = expr
+      if (rich && (name === 'list' || (name === 'map' && args.length === 2))) {
+        const groups: Fragment[][] = []
+        function capture(child: Expr, scope: Bindings) {
+          const parts: Fragment[] = []
+          groups.push(parts)
+          return evaluate(child, scope, depth + 1, parts)
+        }
+        const values =
+          name === 'list'
+            ? args.map((item) => capture(item, vars))
+            : list(step(args[0])).map((v, i) =>
+                capture(args[1], new Map(vars).set('current', v).set('index', i)),
+              )
+        if (groups.reduce((n, g) => n + g.length + 1, 0) <= 2000) {
+          layouts.set(values, groups)
+          groups.forEach((group, i) => {
+            if (i) rich.push({ text: ', ', marks: [] })
+            rich.push(...group)
+          })
+        }
+        return values
+      }
+      if (rich && name === 'join' && args.length === 2) {
+        const values = evaluate(args[0], vars, depth + 1, [])
+        const separator = step(args[1])
+        const joined = standard(name, [values, separator], ctx)
+        const groups = Array.isArray(values) && layouts.get(values)
+        if (groups)
+          groups.forEach((group, i) => {
+            if (i) rich.push({ text: text(separator), marks: [] })
+            rich.push(...group)
+          })
+        return joined
+      }
+      if (rich && ['style', 'unstyle', 'link', 'concat', '+', 'add'].includes(name)) {
+        const parts: Fragment[] = []
+        const styling = ['style', 'unstyle', 'link'].includes(name)
+        const vals = args.map((item, i) =>
+          styling && i ? step(item) : evaluate(item, vars, depth + 1, parts),
+        )
+        const result = standard(name, vals, ctx)
+        if (
+          typeof result === 'string' &&
+          parts.map((p) => p.text).join('') === result &&
+          parts.length < 2000
+        ) {
+          const marks = vals.slice(1).map(text)
+          for (const p of parts) {
+            if (name === 'style') p.marks = [...new Set([...p.marks, ...marks])].slice(-16)
+            if (name === 'unstyle') p.marks = marks.length ? p.marks.filter((s) => !marks.includes(s)) : []
+            if (name === 'link') p.href = marks[0]
+            rich.push(p)
+          }
+        }
+        return result
+      }
       if (name === 'prop' && args.length === 1) return get(text(step(args[0])))
       if (name === 'if') {
         if (args.length < 2 || args.length > 3) throw Error('Use if(condition, yes, no)')
-        return step(args[0]) ? step(args[1]) : args[2] ? step(args[2]) : null
+        return step(args[0]) ? pass(args[1]) : args[2] ? pass(args[2]) : null
       }
       if (name === 'ifs') {
-        for (let i = 0; i + 1 < args.length; i += 2) if (step(args[i])) return step(args[i + 1])
-        return args.length % 2 ? step(args.at(-1)!) : null
+        for (let i = 0; i + 1 < args.length; i += 2) if (step(args[i])) return pass(args[i + 1])
+        return args.length % 2 ? pass(args.at(-1)!) : null
       }
       if (name === 'and' || name === '&&') return args.every((item) => Boolean(step(item)))
       if (name === 'or' || name === '||') return args.some((item) => Boolean(step(item)))
@@ -416,7 +480,7 @@ export function formula(source: string, get: Lookup, ctx: FormulaContext = {}): 
           if (identifier.kind !== 'word') throw Error('Choose an unquoted variable name')
           local.set(identifier.name, step(args[i + 1], local))
         }
-        return step(args.at(-1)!, local)
+        return pass(args.at(-1)!, local)
       }
       if (name === 'sort' && args.length === 2) {
         const entries = list(step(args[0]))
@@ -446,10 +510,12 @@ export function formula(source: string, get: Lookup, ctx: FormulaContext = {}): 
         ctx,
       )
     }
+    const before = rich?.length
     const result = resolve()
     account(result)
+    if (rich && before === rich.length) rich.push({ text: text(result), marks: [] })
     return result
   }
-  const value = evaluate(tree, new Map())
+  const value = evaluate(tree, new Map(), 0, ctx.rich)
   return Array.isArray(value) ? value.map(text) : value
 }

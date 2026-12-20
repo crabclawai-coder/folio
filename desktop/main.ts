@@ -37,6 +37,8 @@ import { readDocument } from '../core/documents'
 import { saveChat } from '../core/chats'
 import { checkAlerts, reminderAlerts } from '../core/alerts'
 import { schedules, setSchedule, runDue } from '../core/repeat'
+import { readSprints, editSprint } from '../core/sprints'
+import { startAudio, pauseAudio, endAudio } from './output'
 import { runButton } from '../core/actions'
 import { applyFill, previewFill } from '../core/autofillRunner'
 import { askGlimmer, previewGlimmer, glimmerAvailable, cancelGlimmer } from '../core/glimmer'
@@ -300,6 +302,14 @@ async function run(win: BrowserWindow, op: string, a: any) {
       }))
     case 'extractText':
       return readDocument(db, a.id)
+    case 'startMacAudio':
+      return startAudio(win, a.consent)
+    case 'stopMacAudio':
+      endAudio(win)
+      return true
+    case 'pauseMacAudio':
+      pauseAudio(win, a.paused === true)
+      return true
     case 'requestMicrophone': {
       if (!win.isFocused() || a?.consent !== true) throw Error('Confirm consent in the meeting window first.')
       if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone')))
@@ -335,7 +345,7 @@ async function run(win: BrowserWindow, op: string, a: any) {
     case 'schedule':
       return setSchedule(db, a.id, a.template, a.version, a.pattern)
     case 'runButton':
-      return runButton(db, a.id, a.property, a.rev, a.confirm)
+      return runButton(db, a.id, a.property, a.rev, a.confirm, a.blockId)
     case 'get':
       return db.get(a.id, true)
     case 'backlinks':
@@ -408,6 +418,10 @@ async function run(win: BrowserWindow, op: string, a: any) {
       return db.renameField(a.id, a.from, a.to, a.rev)
     case 'pairFields':
       return db.setRelationPair(a.id, a.name, a.paired, a.rev, a.targetRevision)
+    case 'sprints':
+      return readSprints(db, a.id)
+    case 'editSprint':
+      return editSprint(db, a.id, a.rev, a.change, a.serial)
     case 'project':
       return db.configureProject(a.id, a.options, a.rev)
     case 'duplicate':
@@ -705,7 +719,9 @@ function createWindow(target?: string) {
     route(url)
   })
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
+  win.webContents.on('render-process-gone', () => endAudio(win))
   win.webContents.on('did-start-loading', () => {
+    endAudio(win)
     state.ready = false
   })
   win.on('focus', () => {
@@ -717,6 +733,7 @@ function createWindow(target?: string) {
     requestClose(win, state)
   })
   win.on('closed', () => {
+    endAudio(win)
     if (glimmerWindow === win) cancelGlimmer()
     if (speechWindow === win) cancelSpeech()
     windows.delete(win)
@@ -744,6 +761,7 @@ app.on('before-quit', (e) => {
   finishQuit()
 })
 app.on('will-quit', () => {
+  endAudio()
   cancelGlimmer()
   cancelSpeech()
   db?.close()

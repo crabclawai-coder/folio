@@ -34,6 +34,17 @@ test('Dashboard filters and aliases follow linked rows through rename, duplicate
       title: 'Order ' + i,
       props: { Labels: i === 1 ? ['A'] : ['A', 'B'], Value: v, Done: i === 2 },
     })
+  const split = report(
+    project,
+    { name: 'Compare', id: 'table', type: 'chart', group: 'Labels', splitBy: 'Done', metric: 'Value' },
+    db.list(),
+    '',
+    'table',
+    'A',
+    'false',
+  )[0]
+  assert.equal(split.matching, 2)
+  assert.equal(split.groups?.[0].series?.[0].value, 8)
   const host = db.create({
     kind: 'database',
     title: 'Overview',

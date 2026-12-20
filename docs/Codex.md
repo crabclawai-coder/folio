@@ -1,6 +1,6 @@
 # Use Folio with Codex
 
-After [installing the bridge](Development.md), the local server is registered as **folio** for this Mac user. Its 100 tools and page resources are available to Codex independently of the Folio window. The personal skill is installed at `~/.agents/skills/folio/SKILL.md`.
+After [installing the bridge](Development.md), the local server is registered as **folio** for this Mac user. Its 102 tools and page resources are available to Codex independently of the Folio window. The personal skill is installed at `~/.agents/skills/folio/SKILL.md`.
 
 ## Everyday requests
 
@@ -69,6 +69,7 @@ The resource `folio://workspace` lists top-level pages. `folio://page/{id}` expo
 | Forms | `get_form`, `submit_form` |
 | Comments | `get_comments`, `create_comment`, `create_suggested_edit`, `update_comment` |
 | Versions | `get_version_changes`, `view_version`, `restore_version` |
+| Sprint planning | `get_sprint_plan`, `edit_sprint` |
 | Work lists | `list_checklist_items`, `list_tasks`, `configure_task_links`, `get_task_plan` |
 | Dates and reminders | `list_date_mentions`, `set_date_mention`, `list_reminders` |
 | Calendar | `calendar_list_calendars`, `calendar_list_events`, `calendar_create_event`, `calendar_update_events`, `calendar_cancel_events` |

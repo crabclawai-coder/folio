@@ -1,3 +1,4 @@
+import { combine } from './combined'
 import { defaultChoice, emptyRow, templateContent, completeValues, type RowChoice } from './templates'
 import { dateReferences, markPage, type DateEdit } from './mentions'
 import { renameLayout } from './layout'
@@ -6,7 +7,7 @@ import { checkFocus } from './art'
 import { flagEditedReview, reviewState, setReview, type ReviewChange } from './wiki'
 import { editPassage, findPassage, locateBlock } from './content'
 import { sidebarState, validateSidebar, type PanelTab } from './sidebar'
-import { renameFormula } from './formula'
+import { formula, renameFormula } from './formula'
 import { assertPairingUnchanged, linkValues } from './relations'
 import { projectFields, outlineRows, validateProjectEdits, type ProjectOptions } from './projects'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -75,6 +76,18 @@ export const fileUrl = (f: Attachment) =>
 export function remapReferences<T>(object: T, replacements: Map<string, string>): T {
   return JSON.parse(JSON.stringify(object), function (key, value) {
     if (typeof value !== 'string') return value
+    if (key === 'recipe' && value.startsWith('{')) {
+      try {
+        const settings = JSON.parse(value)
+        if (Array.isArray(settings.steps))
+          for (const step of settings.steps)
+            for (const k of ['database', 'page'])
+              if (replacements.has(step[k])) step[k] = replacements.get(step[k])
+        return JSON.stringify(settings)
+      } catch {
+        return value
+      }
+    }
     if (
       ((key === 'source' && this.kind && this.id) ||
         [
@@ -393,7 +406,24 @@ export class Workspace {
       if (id && id !== p.id) this.exec('INSERT OR IGNORE INTO links VALUES(?,?)', p.id, id)
     return p
   }
-  private rowValues(db: Database, changes: Values, old?: Values) {
+  private ruleContent(p: Page, rules: import('./types').Rule[]) {
+    for (const rule of rules) {
+      if (rule.pin) p.favourite = true
+      if (rule.alertMinutes !== undefined) {
+        if (!Number.isInteger(rule.alertMinutes) || rule.alertMinutes < 1 || rule.alertMinutes > 525600)
+          throw Error('Choose a reminder delay of 1 to 525600 minutes.')
+        p.reminder = new Date(Date.now() + rule.alertMinutes * 60000).toISOString()
+      }
+      if (rule.append?.trim()) {
+        const body = rule.append.replace(/\{\{([^{}]{1,100})\}\}/g, (_, name: string) =>
+          name === 'title' ? p.title : name === 'today' ? today() : stringValue(p.props[name]),
+        )
+        p.blocks = [...p.blocks, ...parseMarkdown(body)]
+      }
+    }
+    return p
+  }
+  private rowValues(db: Database, changes: Values, old?: Values, effects: import('./types').Rule[] = []) {
     const props = { ...old, ...typed(changes, db, !!old) }
     const changed = Object.keys(changes).filter((k) => JSON.stringify(old?.[k]) !== JSON.stringify(props[k]))
     const passes = (f: import('./types').FilterNode): boolean =>
@@ -409,7 +439,16 @@ export class Workspace {
           (rule.value != null && stringValue(rule.value) !== stringValue(props[rule.field])))
       )
         continue
-      Object.assign(props, typed(rule.set, db, true))
+      const values = { ...rule.set }
+      for (const k of rule.expressions || []) {
+        if (!Object.hasOwn(values, k)) continue
+        values[k] = formula(stringValue(values[k]), (key) => {
+          if (!db.fields.some((f) => f.name === key)) throw Error('Unknown property ' + key)
+          return props[key] ?? null
+        })
+      }
+      Object.assign(props, typed(values, db, true))
+      effects.push(rule)
     }
     return props
   }
@@ -627,11 +666,12 @@ export class Workspace {
       if ((kind === 'row') !== !!parent?.db)
         throw Error('A row must be inside a database. Only rows go directly in a database.')
       if (parent?.locked && !importing) throw Error('Unlock the parent first')
+      const effects: import('./types').Rule[] = []
       const props =
         parent?.db && !importing
           ? input.template
             ? typed(input.props ?? {}, parent.db, true)
-            : this.rowValues(parent.db, input.props ?? {})
+            : this.rowValues(parent.db, input.props ?? {}, undefined, effects)
           : input.props || {}
       const stamp = now(),
         author = this.actorName()
@@ -676,6 +716,7 @@ export class Workspace {
         skill: importing ? input.skill : undefined,
         reminder: input.reminder,
       }
+      this.ruleContent(p, effects)
       return syncRelations ? this.writeRow(p) : this.write(p)
     })
   }
@@ -706,12 +747,14 @@ export class Workspace {
         if (patch.order === undefined) p.order = (this.children(p.parent).at(-1)?.order ?? 0) + 1024
       }
       if (patch.props) {
+        const effects: import('./types').Rule[] = []
         const db = p.parent ? this.get(p.parent).db : null
         p.props = db
           ? p.template
             ? { ...old.props, ...typed(patch.props, db, true) }
-            : this.rowValues(db, patch.props, old.props)
+            : this.rowValues(db, patch.props, old.props, effects)
           : { ...old.props, ...patch.props }
+        this.ruleContent(p, effects)
       }
       if (patch.db && p.kind !== 'database') throw Error('Only databases have a schema')
       if (old.db && p.db) assertPairingUnchanged(old.db, p.db)
@@ -776,6 +819,8 @@ export class Workspace {
       if (db.layout) renameLayout(db.layout, from, to)
       if (db.meetings?.date === from) db.meetings.date = to
       if (db.meetings?.attendees === from) db.meetings.attendees = to
+      if (db.planning?.owner === from) db.planning.owner = to
+      if (db.planning?.estimate === from) db.planning.estimate = to
       if (db.taskLinks?.parent === from) db.taskLinks.parent = to
       if (db.taskLinks?.dependency === from) db.taskLinks.dependency = to
       for (const v of db.views) {
@@ -783,6 +828,7 @@ export class Workspace {
         if (v.end === from) v.end = to
         if (v.group === from) v.group = to
         if (v.subgroup === from) v.subgroup = to
+        if (v.splitBy === from) v.splitBy = to
         if (v.metric === from) v.metric = to
         for (const f of [
           ...filterRules(v.filters ?? []),
@@ -813,6 +859,10 @@ export class Workspace {
         if (rule.field === from) rule.field = to
         for (const filter of filterRules(rule.where?.filters || []))
           if (filter.field === from) filter.field = to
+        for (const key of rule.expressions || [])
+          if (typeof rule.set[key] === 'string') rule.set[key] = renameFormula(rule.set[key], from, to)
+        if (rule.expressions) rule.expressions = rule.expressions.map((k) => (k === from ? to : k))
+        if (rule.append) rule.append = rule.append.split('{{' + from + '}}').join('{{' + to + '}}')
         replace(rule.set)
       }
       for (const template of db.templates || []) replace(template.props)
@@ -830,6 +880,10 @@ export class Workspace {
             if (w.source ? w.source === id : local) {
               if (w.group === from) {
                 w.group = to
+                changed = true
+              }
+              if (w.splitBy === from) {
+                w.splitBy = to
                 changed = true
               }
               if (w.metric === from) {
@@ -955,14 +1009,16 @@ export class Workspace {
         for (const [k, value] of Object.entries(existing.props))
           if (value != null && value !== '' && (!Array.isArray(value) || value.length)) delete seed[k]
       }
+      const effects: import('./types').Rule[] = []
       const props = existing
         ? { ...existing.props, ...typed(seed, config, true) }
-        : this.rowValues(config, { ...seed, ...overrides })
+        : this.rowValues(config, { ...seed, ...overrides }, undefined, effects)
       return this.copyTree(source, parent.id, existing?.title || choice.title || expanded.title, {
         config,
         owner,
         day,
         props,
+        effects,
         existing,
       })
     })
@@ -978,6 +1034,7 @@ export class Workspace {
       props: Values
       existing?: Page
       asTemplate?: boolean
+      effects?: import('./types').Rule[]
     },
   ) {
     const ids = [original.id, ...this.descendants(original.id)]
@@ -996,6 +1053,10 @@ export class Workspace {
         for (const f of next.db.fields)
           if (f.paired && f.relation && !copies.has(p.db!.fields.find((x) => x.name === f.name)!.relation!))
             delete f.paired
+      }
+      if (root && row?.effects) {
+        next.title = title
+        this.ruleContent(next, row.effects)
       }
       const blocks = cloneBlocks(next.blocks)
       const existing = root ? row?.existing : undefined
@@ -1020,7 +1081,7 @@ export class Workspace {
               title: root ? title : next.title,
               source: undefined,
               locked: false,
-              favourite: false,
+              favourite: (root && row?.effects?.some((r) => r.pin)) || false,
               review: next.review?.wiki ? { wiki: true } : undefined,
               template: root ? !!row?.asTemplate : next.template,
               skill: undefined,
@@ -1233,6 +1294,22 @@ export class Workspace {
     if (!db.db) throw Error('Choose a database to query')
     const pages = this.list(),
       get = calculator(pages)
+    if (view?.type === 'combined') {
+      const data = combine(db, view, pages, get, search)
+      return {
+        total: data.rows.length,
+        more: offset + limit < data.rows.length,
+        unavailable: data.unavailable,
+        rows: data.rows.slice(offset, offset + limit).map((p) => ({
+          id: p.id,
+          title: p.title,
+          url: pageUrl(p.id),
+          rev: p.rev,
+          database: p.parent,
+          properties: Object.fromEntries(data.columns.map((f) => [f.name, data.value(p, f.name)])),
+        })),
+      }
+    }
     const filtered = queryRows(
       pages.filter((r) => r.parent === db.id && r.kind === 'row' && !r.template),
       view ?? {},

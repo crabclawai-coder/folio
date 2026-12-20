@@ -152,6 +152,8 @@ try {
   await page.getByLabel('Search location').selectOption(table.id)
   await page.getByLabel('Titles only').check()
   await page.getByLabel('Search workspace').fill('"Press release"')
+  // The previous unfiltered results also contain the target while search is pending.
+  await page.waitForFunction(() => document.querySelectorAll('.result').length === 1)
   await page.locator('.result').filter({ hasText: 'Press release' }).waitFor()
   assert.equal(await page.locator('.result').count(), 1)
   await click('Clear filters')

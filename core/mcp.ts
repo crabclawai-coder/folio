@@ -74,6 +74,7 @@ const str = z.string(),
 const val = z.union([str, z.number(), z.boolean(), z.array(str), z.null()])
 const props = z.record(str, val)
 const fillOptions = z.object({ task: z.enum(fillTasks), instruction: str.max(1200).optional() })
+import { readSprints, editSprint } from './sprints'
 import { runButton, stepKinds } from './actions'
 const field = z.object({
   goal: z.number().positive().optional(),
@@ -119,6 +120,8 @@ const filters = z
 const sorts = z.array(z.object({ field: str, desc: z.boolean().optional() }))
 import { chartTypes, measures, periods, widgetTypes, report } from './reports'
 const chartSettings = {
+  splitBy: str.optional(),
+  stacked: z.boolean().optional(),
   chart: z.enum(chartTypes).optional(),
   measure: z.enum(measures).optional(),
   rank: z.enum(['largest', 'smallest', 'default']).optional(),
@@ -157,6 +160,10 @@ const layout = {
   type: z.enum(viewTypes).optional(),
   group: str.optional(),
   subgroup: str.optional(),
+  sources: z
+    .array(z.object({ database: id, view: str.optional() }))
+    .max(32)
+    .optional(),
   groupOrder: z.array(str).optional(),
   groupSort: z.enum(['manual', 'ascending', 'descending']).optional(),
   hideEmpty: z.boolean().optional(),
@@ -1168,6 +1175,10 @@ tool(
           field: str.optional(),
           value: val.optional(),
           where: z.object({ filters, match: matchMode }).optional(),
+          expressions: z.array(str).optional(),
+          append: str.max(5000).optional(),
+          pin: z.boolean().optional(),
+          alertMinutes: z.number().int().min(1).max(525600).optional(),
           set: props,
         }),
       )
@@ -1177,11 +1188,13 @@ tool(
     const p = database(a.id)
     if (p.locked) throw Error('Unlock the database.')
     const rules = a.rules.map((r) => {
-      if (!Object.keys(r.set).length) throw Error('Specify an action.')
+      if (!Object.keys(r.set).length && !r.pin && !r.alertMinutes && !r.append?.trim())
+        throw Error('Specify an action.')
       const fields = filterRules(r.where?.filters || []).map((f) => f.field)
       if (r.field) fields.push(r.field)
       if (fields.some((k) => !p.db.fields.some((f) => f.name === k))) throw Error('Unknown property.')
-      return { ...r, id: r.id || uid(), set: typed(r.set, p.db, true) }
+      const literal = Object.fromEntries(Object.entries(r.set).filter(([k]) => !r.expressions?.includes(k)))
+      return { ...r, id: r.id || uid(), set: { ...r.set, ...typed(literal, p.db, true) } }
     })
     if (new Set(rules.map((r) => r.id)).size !== rules.length) throw Error('Use a separate ID for each rule.')
     return result(db.update(p.id, { db: { ...p.db, rules } }, a.expected_revision))
@@ -1216,27 +1229,34 @@ tool(
 )
 tool(
   'preview_button',
-  'Review all changes from a local database button on a specific row. Inspect every target and action before use.',
-  { id, expected_revision: rev, property: str },
-  (a) => runButton(db, a.id, a.property, a.expected_revision),
+  'Review database buttons or page actions. For a page action include block_id and use its title as property. Inspect every target and action before use.',
+  { id, expected_revision: rev, property: str, block_id: str.optional() },
+  (a) => runButton(db, a.id, a.property, a.expected_revision, undefined, a.block_id),
 )
 tool(
   'run_button',
   'Apply a reviewed database button plan atomically. Requires the token from preview_button. Only run actions requested by the user.',
-  { id, expected_revision: rev, property: str, token: str.min(1) },
-  (a) => runButton(db, a.id, a.property, a.expected_revision, a.token),
+  { id, expected_revision: rev, property: str, token: str.min(1), block_id: str.optional() },
+  (a) => runButton(db, a.id, a.property, a.expected_revision, a.token, a.block_id),
   'update',
 )
 tool(
   'read_report',
   'Read a chart or dashboard, including multi-database widgets, calculated totals and up to 100 matching rows per widget. Use widget_id and group_key to drill down.',
-  { id, view_id: str, widget_id: str.optional(), group_key: str.optional(), search: str.optional() },
+  {
+    id,
+    view_id: str,
+    widget_id: str.optional(),
+    group_key: str.optional(),
+    series_key: str.optional(),
+    search: str.optional(),
+  },
   (a) =>
     db.readSnapshot(() => {
       const p = database(a.id),
         v = p.db.views.find((v) => v.id === a.view_id)
       if (!v || !['chart', 'dashboard'].includes(v.type)) throw Error('Choose a chart or dashboard.')
-      return report(p, v, db.list(), a.search, a.widget_id, a.group_key)
+      return report(p, v, db.list(), a.search, a.widget_id, a.group_key, a.series_key)
     }),
 )
 tool(
@@ -1603,6 +1623,35 @@ tool(
       }),
     }
   },
+)
+tool(
+  'get_sprint_plan',
+  'Read sprint dates, estimates, workloads, capacity, blocked tasks, backlog and completed snapshots.',
+  { id },
+  (a) => readSprints(db, a.id),
+)
+tool(
+  'edit_sprint',
+  'Update local planning. Use current serial and revision from get_sprint_plan. Save without cycle creates a sprint. Assign with no cycle returns rows to backlog. Finish freezes the result and carries open tasks to target or backlog.',
+  {
+    id,
+    expected_revision: rev,
+    serial: z.number().int(),
+    change: z.object({
+      op: z.enum(['settings', 'save', 'assign', 'start', 'finish', 'remove']),
+      cycle: str.optional(),
+      name: str.optional(),
+      start: str.optional(),
+      end: str.optional(),
+      capacity: z.number().optional(),
+      tasks: z.array(id).optional(),
+      target: str.optional(),
+      estimate: str.optional(),
+      owner: str.optional(),
+    }),
+  },
+  (a) => editSprint(db, a.id, a.expected_revision, a.change, a.serial),
+  'update',
 )
 tool(
   'configure_task_links',

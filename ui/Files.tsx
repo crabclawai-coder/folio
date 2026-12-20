@@ -302,6 +302,42 @@ function Transcript({ item, close }: { item: Item; close: () => void }) {
       {text ? (
         <>
           <b>Review transcript</b>
+          {item.name.endsWith('.channels.weba') && (
+            <small>Source labels estimate which channel was louder. Check for overlap or echo.</small>
+          )}
+          <details>
+            <summary>Label speakers</summary>
+            <p>Use a name or role for each timestamp. These labels stay in the text you save.</p>
+            <div className="speaker-list">
+              {text.split('\n').map((line, i) => {
+                const m = /^(\d\d:\d\d:\d\d)\s+(?:\[([^\]]+)\]\s+)?(.+)/.exec(line)
+                if (!m) return null
+                return (
+                  <div key={i} className="rule">
+                    <time>{m[1]}</time>
+                    <input
+                      aria-label={'Speaker at ' + m[1]}
+                      value={m[2] || ''}
+                      placeholder="Speaker"
+                      maxLength={60}
+                      onChange={(e) => {
+                        const label = e.target.value.replace(/[\[\]\r\n]/g, '')
+                        set(
+                          text
+                            .split('\n')
+                            .map((s, j) =>
+                              j === i ? m[1] + '  ' + (label ? '[' + label + '] ' : '') + m[3] : s,
+                            )
+                            .join('\n'),
+                        )
+                      }}
+                    />
+                    <span className="truncate">{m[3]}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </details>
           <details>
             <summary>Listen by timestamp</summary>
             <div className="transcript-segments">

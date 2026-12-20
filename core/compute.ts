@@ -20,7 +20,7 @@ import {
   type View,
 } from './types'
 
-import { formula } from './formula'
+import { formula, type Fragment } from './formula'
 export { formula } from './formula'
 import { completeLayout } from './layout'
 import { validateMeetings } from './meetings'
@@ -53,6 +53,11 @@ export function validateDatabase(db: Database) {
   if (db.layout) completeLayout(db)
   validateMeetings(db)
   for (const view of db.views) {
+    if (
+      view.sources &&
+      (view.sources.length > 32 || new Set(view.sources.map((s) => s.database)).size !== view.sources.length)
+    )
+      throw Error('Choose up to 32 distinct additional databases.')
     validPlot(view)
     if (view.widgets) {
       if (view.widgets.length > 48 || new Set(view.widgets.map((w) => w.id)).size !== view.widgets.length)
@@ -317,7 +322,8 @@ export function aggregate(values: Value[], fn = 'count'): Value {
 export function calculator(pages: Item[]) {
   const index = new Map(pages.map((p) => [p.id, p]))
   const cache = new Map<string, Value>()
-  function calculate(p: Item, source: string, depth = 0) {
+  const decorations = new Map<string, Fragment[]>()
+  function calculate(p: Item, source: string, depth = 0, rich?: Fragment[]) {
     const read = (row: Item, field: string) => {
       const owner = index.get(row.parent ?? '')?.db
       if (owner && field !== owner.title && field !== '$title' && !owner.fields.some((f) => f.name === field))
@@ -328,6 +334,7 @@ export function calculator(pages: Item[]) {
       return v
     }
     return formula(source, (n) => read(p, n), {
+      rich,
       row: p.id,
       related: (id, name) => {
         const row = index.get(id)
@@ -363,7 +370,9 @@ export function calculator(pages: Item[]) {
         break
       case 'formula':
         try {
-          v = calculate(p, field.formula || '', depth)
+          const rich: Fragment[] = []
+          v = calculate(p, field.formula || '', depth, rich)
+          if (rich.some((r) => r.href || r.marks.length)) decorations.set(key, rich)
         } catch (err) {
           v = '#Error · ' + String((err as Error).message).slice(0, 180)
         }
@@ -385,6 +394,7 @@ export function calculator(pages: Item[]) {
   }
   return Object.assign(value, {
     calculate,
+    rich: (p: Item, name: string) => decorations.get(p.id + ':' + name),
     field: (p: Item, name: string) => index.get(p.parent ?? '')?.db?.fields.find((f) => f.name === name),
   })
 }

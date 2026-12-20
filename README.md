@@ -2,7 +2,7 @@
 
 [Compare Folio with Notion](docs/Parity.md) · [Explore the local workflows](docs/Features.md)
 
-Version 1.15 adds dashboards across databases, recurring templates, multi-step buttons, opt-in recording and reminders, more calculations, board sub-groups and find and replace. Build this branch to use changes newer than the latest binary release.
+Version 1.16 adds sprint planning, combined database views, page action buttons, multi-series charts and styled formula results. It also fixes sidebar titles overlapping missing icons. This release includes the dashboards, recurring templates, recording, reminders and editing improvements from 1.15.
 
 **A local-first Notion alternative for Apple silicon Macs.** Write notes, organise projects, search attachments and ask questions about your work. Your workspace lives in SQLite and ordinary files on your Mac. There’s no Folio account, subscription or hosted block quota.
 
@@ -29,8 +29,8 @@ On a fresh Mac, Folio opens **Welcome to Folio**, its only example page. The scr
 ## Optional AI and integrations
 
 - **Glimmer** runs a local language model on demand. Press **⌘ J** to work with selected notes and files. Preview database autofill before accepting changes.
-- **Whisper** transcribes imported recordings locally. Review the transcript and save it alongside your meeting notes.
-- **Codex** can use the 100-tool MCP server to search, read, create and edit local records even when the window is closed. Try “Use Folio to list my overdue tasks with links.”
+- **Whisper** transcribes meetings and imported recordings locally. With everyone’s consent, you can record the microphone and optionally include Mac playback on macOS 14.2 or later. Review the transcript and source labels before saving.
+- **Codex** can use the 102-tool MCP server to search, read, create and edit local records even when the window is closed. Try “Use Folio to list my overdue tasks with links.”
 - **Web Clipper** offers an optional browser button for reviewing clips.
 
 See [installation and model requirements](docs/Development.md), [the full feature guide](docs/Features.md) and [the MCP reference](docs/Codex.md).

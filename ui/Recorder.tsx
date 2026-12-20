@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { mixer } from './Mix'
 import { Mic, Pause, Play, Square } from 'lucide-react'
 import { block } from '../core/blocks'
 import { today } from '../core/types'
@@ -18,6 +19,8 @@ function Session({ close }: { close: () => void }) {
   const [phase, set] = useState<
     'ready' | 'starting' | 'recording' | 'paused' | 'ending' | 'review' | 'saving'
   >('ready')
+  const [source, choose] = useState('mic')
+  const mix = useRef<ReturnType<typeof mixer> | null>(null)
   const [consent, agree] = useState(false),
     [error, fail] = useState(''),
     [discard, confirm] = useState(false)
@@ -40,6 +43,7 @@ function Session({ close }: { close: () => void }) {
     alive.current = true
     return () => {
       alive.current = false
+      mix.current?.stop()
       document.body.removeAttribute('data-recording')
       active.current?.stream.getTracks().forEach((t) => t.stop())
       if (url.current) URL.revokeObjectURL(url.current)
@@ -64,8 +68,16 @@ function Session({ close }: { close: () => void }) {
     let stream: MediaStream | undefined
     try {
       await flush()
-      await run('requestMicrophone', { consent })
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      if (source !== 'mac') {
+        await run('requestMicrophone', { consent })
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+        await run('releaseMicrophone')
+      }
+      if (source !== 'mic') {
+        mix.current = mixer(stream, fail)
+        stream = await mix.current.start()
+      }
+      if (!stream) throw Error('Choose an audio source.')
       if (!alive.current) throw Error('Recording cancelled')
       const recorder = new MediaRecorder(stream, {
         mimeType: 'audio/webm;codecs=opus',
@@ -78,6 +90,7 @@ function Session({ close }: { close: () => void }) {
       }
       recorder.onerror = () => fail('Recording interrupted. Check the audio before saving.')
       recorder.onstop = () => {
+        mix.current?.stop()
         recorder.stream.getTracks().forEach((t) => t.stop())
         if (!alive.current) return
         if (!parts.length) {
@@ -94,6 +107,7 @@ function Session({ close }: { close: () => void }) {
       recorder.start(1000)
       set('recording')
     } catch (e) {
+      mix.current?.stop()
       stream?.getTracks().forEach((t) => t.stop())
       document.body.removeAttribute('data-recording')
       set('ready')
@@ -108,7 +122,8 @@ function Session({ close }: { close: () => void }) {
     fail('')
     try {
       const label = title.trim() || 'Meeting ' + today()
-      const filename = label.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + '.weba'
+      const filename =
+        label.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + (source === 'both' ? '.channels.weba' : '.weba')
       if (!stored.current)
         stored.current = await upload(new File([audio.current], filename, { type: 'audio/webm' }))
       await create({
@@ -160,10 +175,14 @@ function Session({ close }: { close: () => void }) {
                 icon={phase === 'paused' ? Play : Pause}
                 onClick={() => {
                   if (phase === 'paused') {
+                    mix.current?.pause(false)
+                    active.current?.stream.getAudioTracks().forEach((t) => (t.enabled = true))
                     active.current?.resume()
                     set('recording')
                   } else {
                     active.current?.pause()
+                    active.current?.stream.getAudioTracks().forEach((t) => (t.enabled = false))
+                    mix.current?.pause(true)
                     set('paused')
                   }
                 }}
@@ -199,9 +218,28 @@ function Session({ close }: { close: () => void }) {
       {phase === 'ready' ? (
         <>
           <p>
-            Records the microphone only. Audio stays in memory until you save it to this workspace. Recording
-            stops just before two hours.
+            Audio stays in memory until you save it to this workspace. Recording stops just before two hours.
           </p>
+          <FieldLabel label="Audio source">
+            <select
+              aria-label="Audio source"
+              value={source}
+              onChange={(e) => {
+                choose(e.target.value)
+                agree(false)
+              }}
+            >
+              <option value="mic">Microphone only</option>
+              <option value="mac">Mac audio only</option>
+              <option value="both">Microphone and Mac audio</option>
+            </select>
+          </FieldLabel>
+          {source !== 'mic' && (
+            <p>
+              Includes all audio playing on this Mac, including other apps and alerts. Use headphones and
+              silence other apps. Requires the installed app and macOS 14.2 or later. No video is captured.
+            </p>
+          )}
           <label>
             <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} /> Everyone has
             agreed to be recorded.

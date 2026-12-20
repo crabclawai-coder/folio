@@ -84,6 +84,9 @@ try {
   console.log('Local test audio', heard.slice(0, 200))
   assert.match(heard, /Tuesday/i)
   assert.match(heard, /London/i)
+  await page.getByText('Label speakers').click()
+  await page.locator('input[aria-label^="Speaker at"]').first().fill('Facilitator')
+  assert.match(await page.getByLabel('Transcript', { exact: true }).inputValue(), /Facilitator/)
   await button('Add to meeting note').click()
   await page.waitForFunction(() =>
     document.querySelector('article .bn-editor')?.textContent?.includes('London'),
@@ -95,6 +98,26 @@ try {
   assert.ok(f)
   const data = call('transcribe_attachment', { file_id: f.id, language: 'auto' })
   assert.match(data.transcript, /London/i)
+  const dual = join(root, 'Sample.channels.weba')
+  execFileSync('/opt/homebrew/bin/ffmpeg', [
+    '-loglevel',
+    'error',
+    '-i',
+    wave,
+    '-af',
+    'pan=stereo|c0=0*c0|c1=c0',
+    '-c:a',
+    'libopus',
+    '-f',
+    'webm',
+    dual,
+  ])
+  await button('Meetings').click()
+  await page.getByLabel('Recording file').setInputFiles(dual)
+  await button('Transcribe locally').click()
+  await page.getByLabel('Transcript', { exact: true }).waitFor({ timeout: 90000 })
+  assert.match(await page.getByLabel('Transcript', { exact: true }).inputValue(), /\[Mac audio\].*Tuesday/i)
+  console.log('Dual-channel Mac audio attribution passed')
   assert.ok(!readdirSync(root).some((n) => n.startsWith('.speech-')))
   console.log(
     'Recording, pause, resume, save, review, insertion, MCP read-back and speech recognition passed. Temporary audio cleaned.',

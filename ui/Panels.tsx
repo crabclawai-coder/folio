@@ -203,7 +203,7 @@ function Templates() {
                   await nav(copy.id)
                 }}
               >
-                {p.icon} {p.title}
+                <IconOf p={p} /> {p.title}
               </Row>
             ))}
           <hr />

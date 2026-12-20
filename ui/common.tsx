@@ -106,14 +106,25 @@ export function Btn({
     </button>
   )
 }
+const grapheme = new Intl.Segmenter('en', { granularity: 'grapheme' })
 export function IconOf({ p, size = 17 }: { p?: Pick<Page, 'kind' | 'icon'>; size?: number }) {
   const src = symbolUri(p?.icon)
   if (src) return <img alt="" className="symbol-icon" src={src} width={size} height={size} />
-  if (p?.icon && isLocalFile(p.icon))
+  if (typeof p?.icon === 'string' && isLocalFile(p.icon))
     return <img className="page-icon" src={p.icon} style={{ height: size, width: size }} />
-  if (p?.icon && !p.icon.startsWith('/') && !/^https?:/.test(p.icon))
+  if (
+    p?.icon &&
+    typeof p.icon === 'string' &&
+    p.icon.length <= 64 &&
+    grapheme.segment(p.icon).containing(0)?.segment === p.icon &&
+    p.icon.trim()
+  )
     return (
-      <span className="emoji" style={{ fontSize: size, lineHeight: 1 }}>
+      <span
+        aria-hidden="true"
+        className="emoji"
+        style={{ fontSize: size, lineHeight: 1, width: size + 3, overflow: 'hidden' }}
+      >
         {p.icon}
       </span>
     )

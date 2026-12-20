@@ -30,13 +30,23 @@ try {
         fields: [
           { name: 'Status', type: 'select', options: ['Done', 'Open'] },
           { name: 'Hours', type: 'number' },
+          { name: 'Area', type: 'select' },
         ],
         views,
       },
     })
   const host = await make('Weekly review', [
     { id: 'report', name: 'Overview', type: 'dashboard', group: 'Status' },
-    { id: 'plot', name: 'Work', type: 'chart', metric: 'Hours', chart: 'columns', group: 'Status' },
+    {
+      id: 'plot',
+      name: 'Work',
+      type: 'chart',
+      metric: 'Hours',
+      chart: 'columns',
+      group: 'Status',
+      splitBy: 'Area',
+      stacked: true,
+    },
   ])
   const clients = await make('Projects', [
     { id: 'fresh', name: 'Active', type: 'table', filters: [{ field: 'Status', op: 'is', value: 'Open' }] },
@@ -47,7 +57,7 @@ try {
       ['Design', 'Open', 14],
       ['Review', 'Open', 8],
     ])
-      await ui('create', { parent, title, props: { Status, Hours } })
+      await ui('create', { parent, title, props: { Status, Hours, Area: Hours === 8 ? 'East' : 'West' } })
   await page.reload()
   await page.locator('.home-view').waitFor()
   await open(host.id)
@@ -69,6 +79,10 @@ try {
   await page.screenshot({ path: 'build/report-screen.png' })
   await page.locator('.view-tabs button[title=Work]').click()
   await page.locator('.report-graphic').waitFor()
+  await page.locator('.comparison [aria-label="Open · East · 8"]').click()
+  await page.locator('[role=dialog] tbody').getByText('Review').waitFor()
+  assert.equal(await page.locator('[role=dialog] tbody tr').count(), 1)
+  await click('Close')
   await page.locator('.plot-row').filter({ hasText: 'Done' }).click()
   await page.locator('[role=dialog] tbody').getByText('Launch').waitFor()
   await click('Close')

@@ -406,9 +406,25 @@ function TemplateButton({ id }: { id: string }) {
     </Btn>
   )
 }
+import { PageAction } from './Actions'
 const button = createReactBlockSpec(
-  { type: 'button', propSchema: { page: { default: '' } }, content: 'none' },
-  { render: ({ block }) => <TemplateButton id={block.props.page} /> },
+  {
+    type: 'button',
+    propSchema: { page: { default: '' }, recipe: { default: '' }, title: { default: '' } },
+    content: 'none',
+  },
+  {
+    render: ({ block, editor }) =>
+      block.props.recipe ? (
+        <PageAction
+          id={block.id}
+          recipe={block.props.recipe}
+          save={(recipe, title) => editor.updateBlock(block, { props: { recipe, title } })}
+        />
+      ) : (
+        <TemplateButton id={block.props.page} />
+      ),
+  },
 )()
 const nestedColumns = createReactBlockSpec(
   { type: 'nestedColumns', propSchema: {}, content: 'none' },
@@ -610,6 +626,12 @@ function RichEditor({ p }: { p: Page }) {
           },
         },
         {
+          title: 'Action button',
+          aliases: ['automation', 'workflow', 'button'],
+          icon: <MousePointer2 size={19} />,
+          onItemClick: () => insert('button', { recipe: '{}', title: 'Action button' }),
+        },
+        {
           title: 'Template button',
           aliases: ['button'],
           icon: <MousePointer2 size={19} />,
@@ -625,9 +647,14 @@ function RichEditor({ p }: { p: Page }) {
       const available = p.db
         ? extra.filter(
             (x) =>
-              !['Subpage', 'File folder', 'Inline database', 'Template button', 'New synced block'].includes(
-                x.title,
-              ),
+              ![
+                'Subpage',
+                'File folder',
+                'Inline database',
+                'Action button',
+                'Template button',
+                'New synced block',
+              ].includes(x.title),
           )
         : extra
       return filterSuggestionItems(

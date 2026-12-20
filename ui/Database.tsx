@@ -47,6 +47,8 @@ import { ImportRows } from './ImportRows'
 import { ColourRules, useOrdering } from './Arrange'
 import { groupEdit, highlight, selectionText } from '../core/arrange'
 import { FilterBuilder } from './Filters'
+import { Combined, SourceChoices } from './Combined'
+import { Sprints } from './Sprints'
 import { ProjectSettings } from './Projects'
 import { projectFields, outlineRows } from '../core/projects'
 import { aggregate, calculator, groupRows, queryRows, filterCaption } from '../core/compute'
@@ -83,6 +85,7 @@ export const layoutIcons: Record<ViewType, Icon> = {
   gallery: LayoutGrid,
   chart: BarChart3,
   dashboard: LayoutDashboard,
+  combined: Columns3,
   form: FormInput,
   map: MapIcon,
 }
@@ -298,6 +301,7 @@ function Grid({
                           <Property
                             f={f}
                             v={get(r, f.name)}
+                            rich={get.rich(r, f.name)}
                             p={r}
                             locked={locked || r.locked}
                             change={(v) => patch(r, f.name, v)}
@@ -539,6 +543,7 @@ function Grid({
                                   f={f}
                                   p={r}
                                   v={get(r, f.name)}
+                                  rich={get.rich(r, f.name)}
                                   locked={locked || r.locked}
                                   change={(v) => patch(r, f.name, v)}
                                   button={(props) => update(r.id, { props })}
@@ -809,6 +814,7 @@ function ViewEditor({
               <PlotSettings fields={fields} value={v} update={update} />
             </>
           )}
+          {v.type === 'combined' && <SourceChoices host={db} view={v} update={update} />}
           {v.type === 'form' ? (
             <FormSettings config={config} view={v} update={update} />
           ) : (
@@ -991,7 +997,15 @@ function Rules({ db, close }: { db: Summary | Page; close: () => void }) {
             return (
               <div className="rule" key={name}>
                 Set
-                <select value={name} onChange={(e) => patch(i, { set: { ...rest, [e.target.value]: '' } })}>
+                <select
+                  value={name}
+                  onChange={(e) =>
+                    patch(i, {
+                      set: { ...rest, [e.target.value]: '' },
+                      expressions: rule.expressions?.filter((k) => k !== name),
+                    })
+                  }
+                >
                   {fields
                     .filter((f) => !Object.hasOwn(rest, f.name))
                     .map((f) => (
@@ -1004,11 +1018,27 @@ function Rules({ db, close }: { db: Summary | Page; close: () => void }) {
                   value={stringValue(value)}
                   onChange={(e) => patch(i, { set: { ...rule.set, [name]: e.target.value } })}
                 />
+                <label title="Calculate a value from stored properties">
+                  <input
+                    aria-label={'Formula for ' + name}
+                    type="checkbox"
+                    checked={!!rule.expressions?.includes(name)}
+                    onChange={(e) =>
+                      patch(i, {
+                        expressions: e.target.checked
+                          ? [...(rule.expressions || []), name]
+                          : (rule.expressions || []).filter((k) => k !== name),
+                      })
+                    }
+                  />{' '}
+                  ƒ
+                </label>
                 <Btn
                   icon={X}
                   label="Remove change"
-                  disabled={!Object.keys(rest).length}
-                  onClick={() => patch(i, { set: rest })}
+                  onClick={() =>
+                    patch(i, { set: rest, expressions: rule.expressions?.filter((k) => k !== name) })
+                  }
                 />
               </div>
             )
@@ -1023,14 +1053,47 @@ function Rules({ db, close }: { db: Summary | Page; close: () => void }) {
           >
             Add change
           </Btn>
+          <details>
+            <summary>More actions</summary>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!rule.pin}
+                onChange={(e) => patch(i, { pin: e.target.checked })}
+              />{' '}
+              Add to favourites
+            </label>
+            <FieldLabel label="Remind after (minutes)">
+              <input
+                type="number"
+                min="1"
+                max="525600"
+                placeholder="No reminder"
+                value={rule.alertMinutes ?? ''}
+                onChange={(e) =>
+                  patch(i, { alertMinutes: e.target.value ? Number(e.target.value) : undefined })
+                }
+              />
+            </FieldLabel>
+            <FieldLabel label="Append Markdown">
+              <textarea
+                rows={3}
+                value={rule.append || ''}
+                onChange={(e) => patch(i, { append: e.target.value })}
+                placeholder="- [ ] Review {{title}}"
+              />
+            </FieldLabel>
+            <p>
+              Tick ƒ for a formula using stored values. Changes within one rule read the same values. New
+              reminders replace existing ones.
+            </p>
+          </details>
         </div>
       ))}
       <Btn
         disabled={!fields.length}
         icon={Plus}
-        onClick={() =>
-          set([...rules, { id: uid(), enabled: true, trigger: 'create', set: { [fields[0].name]: '' } }])
-        }
+        onClick={() => set([...rules, { id: uid(), enabled: true, trigger: 'create', set: {} }])}
       >
         Add rule
       </Btn>
@@ -1146,6 +1209,7 @@ export function DatabaseView({
           {!db.locked && <Btn icon={Plus} label="Add view" size={16} onClick={() => setMode('new')} />}
         </div>
         <div className="db-controls">
+          {!!config.planning && <Btn label="Sprints" icon={Calendar} onClick={() => setMode('sprints')} />}
           {!!search || search === '' ? (
             <div className="input-icon">
               <Search size={14} />
@@ -1263,6 +1327,15 @@ export function DatabaseView({
                       Recurring templates
                     </Row>
                     <Row
+                      icon={Calendar}
+                      onClick={() => {
+                        setMode('sprints')
+                        close()
+                      }}
+                    >
+                      Sprints and workload
+                    </Row>
+                    <Row
                       icon={GitBranch}
                       onClick={() => {
                         setMode('project')
@@ -1369,7 +1442,9 @@ export function DatabaseView({
           </Btn>
         </div>
       )}
-      {view.type === 'board' || view.type === 'gallery' ? (
+      {view.type === 'combined' ? (
+        <Combined key={view.id} {...props} search={search || ''} />
+      ) : view.type === 'board' || view.type === 'gallery' ? (
         <CardView {...props} />
       ) : view.type === 'calendar' || view.type === 'timeline' ? (
         <DateView {...props} />
@@ -1393,6 +1468,7 @@ export function DatabaseView({
         />
       )}
       {mode === 'property' && <FieldEditor db={db} field={field} close={() => setMode('')} />}
+      {mode === 'sprints' && <Sprints db={db} close={() => setMode('')} />}
       {mode === 'project' && <ProjectSettings project={db} view={view} close={() => setMode('')} />}
       {mode === 'layout' && <LayoutEditor db={db} close={() => setMode('')} />}
       {mode === 'repeat' && (

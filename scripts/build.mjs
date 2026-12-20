@@ -5,6 +5,13 @@ import { writeGuide } from './guide.mjs'
 import { assets } from './art.mjs'
 mkdirSync('dist', { recursive: true })
 mkdirSync('build', { recursive: true })
+const tap = 'build/folio-mac-audio'
+const swiftTap = 'desktop/MacAudio.swift'
+if (!existsSync(tap) || statSync(swiftTap).mtimeMs >= statSync(tap).mtimeMs)
+  execFileSync('/usr/bin/swiftc', ['-O', '-target', 'arm64-apple-macos13.0', swiftTap, '-o', tap], {
+    stdio: 'inherit',
+  })
+execFileSync('/usr/bin/codesign', ['--verify', '--strict', tap])
 const nativeReader = 'build/folio-read'
 const readerSource = 'desktop/ReadDocument.swift'
 if (!existsSync(nativeReader) || statSync(readerSource).mtimeMs >= statSync(nativeReader).mtimeMs) {

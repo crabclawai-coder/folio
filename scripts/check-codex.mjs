@@ -99,6 +99,8 @@ try {
     'use_database_template',
     'list_database_templates',
     'set_default_template',
+    'get_sprint_plan',
+    'edit_sprint',
     'list_template_schedules',
     'set_template_schedule',
     'preview_replace',

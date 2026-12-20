@@ -33,6 +33,8 @@ export const widgetTypes = [
   'map',
 ] as const
 export interface Plot {
+  splitBy?: string
+  stacked?: boolean
   chart?: (typeof chartTypes)[number]
   measure?: (typeof measures)[number]
   metric?: string
@@ -119,7 +121,30 @@ export function series(
       point.value = metricValue(point.rows, plot, get)
     }
   }
-  return { data, total: metricValue(rows, plot, get), exceedsLimit }
+  const split =
+    plot.splitBy && !['number', 'ring'].includes(plot.chart || '')
+      ? reportFields(source).find((f) => f.name === plot.splitBy)
+      : undefined
+  const categories = new Set<string>()
+  const parts = split
+    ? data.map((point) => {
+        const groups = new Map<string, Summary[]>()
+        for (const r of point.rows) {
+          const key = stringValue(get(r, split.name))
+          const a = groups.get(key) || []
+          a.push(r)
+          groups.set(key, a)
+          categories.add(key)
+        }
+        return [...groups].map(([key, items]) => ({
+          key,
+          label: key || 'Empty',
+          value: metricValue(items, plot, get),
+          rows: items,
+        }))
+      })
+    : []
+  return { data, total: metricValue(rows, plot, get), exceedsLimit, parts, categories: [...categories] }
 }
 export function initialWidgets(view: View): Widget[] {
   return [
@@ -130,6 +155,8 @@ export function initialWidgets(view: View): Widget[] {
       title: view.group || 'Breakdown',
       group: view.group,
       metric: view.metric,
+      splitBy: view.splitBy,
+      stacked: view.stacked,
       measure: view.measure,
       period: view.period,
       rank: view.rank,
@@ -187,6 +214,7 @@ export function report(
   search = '',
   widget?: string,
   bucket?: string,
+  splitKey?: string,
 ) {
   const get = calculator(pages)
   const cards: Widget[] =
@@ -209,7 +237,13 @@ export function report(
       const { rows, source } = result
       const plot = w.kind === 'chart' ? series(source, rows, w, get, pages) : null
       if (plot?.exceedsLimit) throw Error('Narrow the view for running totals.')
-      const chosen = bucket === undefined ? rows : plot?.data.find((x) => x.key === bucket)?.rows
+      const point = plot?.data.findIndex((x) => x.key === bucket) ?? -1
+      const chosen =
+        splitKey !== undefined
+          ? plot?.parts[point]?.find((x) => x.key === splitKey)?.rows
+          : bucket === undefined
+            ? rows
+            : plot?.data[point]?.rows
       if (!chosen) throw Error('Choose a chart widget and one of its group keys.')
       return {
         id: w.id,
@@ -219,7 +253,18 @@ export function report(
         count: rows.length,
         measure: w.metric ? w.measure || 'sum' : 'pages',
         value: metricValue(rows, w, get),
-        groups: plot?.data.map(({ key, label, value, rows }) => ({ key, label, value, count: rows.length })),
+        groups: plot?.data.map(({ key, label, value, rows }, i) => ({
+          key,
+          label,
+          value,
+          count: rows.length,
+          series: plot.parts[i]?.map((v) => ({
+            key: v.key,
+            label: v.label,
+            value: v.value,
+            count: v.rows.length,
+          })),
+        })),
         matching: chosen.length,
         rows: chosen.slice(0, 100).map((r) => ({
           id: r.id,
