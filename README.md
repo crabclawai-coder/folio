@@ -2,30 +2,31 @@
 
 [Compare Folio with Notion](docs/Parity.md) · [Explore the local workflows](docs/Features.md)
 
-Version 1.16 adds sprint planning, combined database views, page action buttons, multi-series charts and styled formula results. It also fixes sidebar titles overlapping missing icons. This release includes the dashboards, recurring templates, recording, reminders and editing improvements from 1.15.
-
 **A local-first Notion alternative for Apple silicon Macs.** Write notes, organise projects, search attachments and ask questions about your work. Your workspace lives in SQLite and ordinary files on your Mac. There’s no Folio account, subscription or hosted block quota.
 
 [Download Folio for Mac](https://github.com/crabclawai-coder/folio/releases/latest) · [Build from source](docs/Development.md) · [Import a Notion export](docs/Verification.md) · [Connect Codex](docs/Codex.md)
 
-![Folio Home with fictional projects](docs/images/home.png)
+![A fictional launch plan in the Folio editor](docs/images/editor.png)
+
+**New in 1.17** · Choose **Folio → Check for Updates…** or find it under **Settings**. Folio contacts GitHub on request, checks the release signature and offers a compatible patch or the full app. Choose **Install and restart** when ready. Folio saves open pages and keeps the previous app for recovery.
+
+## Choose your download
+
+| Installed version | Apple silicon Mac download |
+| --- | --- |
+| New user, custom build or other version | [Full Folio 1.17.0 app](https://github.com/crabclawai-coder/folio/releases/download/v1.17.0/Folio-1.17.0-mac-arm64.zip) |
+| Official 1.16.0 | [3.6 MB patch](https://github.com/crabclawai-coder/folio/releases/download/v1.17.0/Folio-Patch-1.16.0-to-1.17.0-mac-arm64.zip) |
+| Official 1.14.0 | [4.2 MB patch](https://github.com/crabclawai-coder/folio/releases/download/v1.17.0/Folio-Patch-1.14.0-to-1.17.0-mac-arm64.zip) |
+
+### Upgrading from 1.14 or 1.16
+
+1. Quit Folio with **⌘Q**. Allow 700 MB of free space. Unzip the matching patch and open **Update Folio to 1.17.0**.
+2. Check the location, click **Update Folio**, then **Show in Finder**.
+3. Copy the new **Folio** app with **⌘C**, open **Drag Folio here**, press **⌘V** and choose **Replace**. Reopen Folio from Applications.
+
+These older versions need this manual step once. The update folder in Home contains the original app under **Previous version**. The patch leaves workspaces, local models and the optional Codex bridge alone. Back up notes separately. The app and patches are ad hoc signed and lack Apple notarisation. If macOS prevents installation, see the [source build guide](https://github.com/crabclawai-coder/folio/blob/v1.17.0/docs/Development.md).
 
 ## Get started
-
-### Updating from the official Folio 1.14.0 download
-
-[Download the 4.2 MB patch for Apple silicon](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-Patch-1.14.0-to-1.16.0-mac-arm64.zip) · [Patch checksum](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-Patch-1.14.0-to-1.16.0-mac-arm64.zip.sha256)
-
-1. Quit Folio with **⌘Q**. Allow 700 MB of free disk space.
-2. Unzip the patch and open **Update Folio to 1.16.0**. Check the app location and click **Update Folio**.
-3. Choose **Show in Finder**. Select the new **Folio** app and press **⌘C**. Open **Drag Folio here**, press **⌘V** and choose **Replace**.
-4. Open Folio from Applications. The update folder in your Home directory contains **Previous version**, a copy of the original app. Your workspace is stored separately. A copy of the app is not a backup of your notes.
-
-This patch only accepts the unmodified 1.14.0 release. It leaves workspace files, local models and the optional Codex bridge alone. [Bridge update instructions](https://github.com/crabclawai-coder/folio/blob/v1.16.0/docs/Development.md#codex-and-mcp). The patch and full app are ad hoc signed and lack Apple notarisation. If macOS blocks the patch, use the full download or build from source.
-
-### New installation or other versions
-
-[Download the full Folio 1.16.0 app for Apple silicon](https://github.com/crabclawai-coder/folio/releases/download/v1.16.0/Folio-1.16.0-mac-arm64.zip) (124.7 MB).
 
 Download the latest Mac arm64 ZIP from Releases, extract it and move **Folio.app** to the Applications folder in your home directory. This community build is ad hoc signed and has no Apple notarisation. macOS may block a downloaded build. If so, use the [source build instructions](docs/Development.md). The core app runs without Node, Codex or the AI models once packaged.
 

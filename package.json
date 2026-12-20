@@ -1,7 +1,7 @@
 {
   "name": "folio-workspace",
   "productName": "Folio",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "private": true,
   "type": "module",
   "description": "Local pages, databases and an MCP server for macOS",

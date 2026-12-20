@@ -200,6 +200,12 @@ Select **Open in new window** from a page menu or hold **⌥ ⇧** when clicking
 | ⌘ ⇧ E · ⌘ P | Export · print |
 | ⌘ B · ⌘ I · ⌘ U | Bold · italic · underline |
 
+## Updates
+
+Choose **Folio → Check for Updates…** or **Settings → Check for Updates…**. This contacts GitHub only when requested. Folio verifies a signed list of downloads, offers the smallest compatible patch and provides a full download if needed. The download is separate from installation. Choose **Install and restart** after saving any meeting recording and resolving edit conflicts. **Later** keeps the update ready for this session. No workspace data or installed version is included in the release check.
+
+The previous app is kept in the Folio application support folder under Updates. Back up your workspace separately. If macOS prevents replacement, quit Folio and move the verified app shown in Finder into Applications. Self-built versions may need a full download. The separate Codex bridge and AI models have their own installation steps.
+
 ## Using the new tools in Folio 1.16
 
 ### Plan a sprint

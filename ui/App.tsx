@@ -488,6 +488,7 @@ function App() {
         setFind('')
         break
       case 'search':
+      case 'updates':
       case 'settings':
       case 'shortcuts':
       case 'cover':
@@ -626,7 +627,7 @@ function App() {
     const handle = () => setDark(mode.matches)
     mode.addEventListener('change', handle)
     const stop = window.folio.receive((name, id) => {
-      if (name === 'macSamples' || name === 'audioStopped') return
+      if (name === 'updateProgress' || name === 'macSamples' || name === 'audioStopped') return
       void action.current(name, id).catch((e) => toast(message(e)))
     })
     const errors = (ev: PromiseRejectionEvent) => {

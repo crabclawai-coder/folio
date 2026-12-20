@@ -1,6 +1,6 @@
 # Folio and Notion
 
-Folio 1.16 is a single-user workspace for a Mac. You can write, organise projects, capture meetings and run reports with the network disconnected. The desktop app, its command-line tool and its MCP server use the same local data. The comparison below covers the main workflows in Notion’s published help. It does not certify identical behaviour for every block, formula or integration.
+Folio 1.17 is a single-user workspace for a Mac. You can write, organise projects, capture meetings and run reports with the network disconnected. The desktop app, its command-line tool and its MCP server use the same local data. The comparison below covers the main workflows in Notion’s published help. It does not certify identical behaviour for every block, formula or integration.
 
 ## What works and where it differs
 

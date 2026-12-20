@@ -14,6 +14,7 @@ import {
   net,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { checkRelease, choose, recheck, stageUpdate, replaceApp, type Release, type Staged } from './updates'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -129,8 +130,49 @@ function requestClose(win: BrowserWindow, state: WindowState) {
   state.closing = String(++sequence)
   deliver(win, 'beforeClose', state.closing)
 }
+let release: Release | undefined, staged: Staged | undefined, transfer: AbortController | undefined
+let installOnQuit = false
+const installedApp = () => join(process.execPath, '../../..')
+function updateStatus() {
+  const current = app.getVersion()
+  const asset = release && choose(release, current)
+  return {
+    current,
+    latest: release?.version,
+    notes: release?.notes,
+    size: asset?.size,
+    patch: asset?.name.startsWith('Folio-Patch-'),
+    ready: staged?.target,
+    downloading: !!transfer,
+    packaged: app.isPackaged,
+  }
+}
 function finishQuit() {
   if (!quitting || approvedQuit || [...windows.values()].some((v) => !v.approved)) return
+  if (installOnQuit && staged) {
+    installOnQuit = false
+    const update = staged
+    try {
+      replaceApp(installedApp(), update, () => app.relaunch({ execPath: process.execPath, args: [] }))
+      staged = undefined
+    } catch {
+      quitting = false
+      for (const [win, state] of windows) {
+        state.approved = false
+        state.closing = undefined
+        deliver(win, 'closeAborted')
+      }
+      const manual = existsSync(update.bundle)
+      dialog.showErrorBox(
+        'Folio could not switch versions',
+        manual
+          ? 'Quit Folio and move the verified app from Finder into Applications.'
+          : 'Check your Applications folder and the previous version in ' + update.directory,
+      )
+      shell.showItemInFolder(manual ? update.bundle : update.directory)
+      return
+    }
+  }
   approvedQuit = true
   setImmediate(() => app.quit())
 }
@@ -146,6 +188,7 @@ function closeDecision(win: BrowserWindow, token: string, allowed: boolean) {
       deliver(w, 'closeAborted')
     }
     quitting = false
+    installOnQuit = false
     win.show()
     win.focus()
     return false
@@ -180,6 +223,7 @@ function installMenus() {
       label: 'Folio',
       submenu: [
         { role: 'about' },
+        command('Check for Updates…', 'updates'),
         { type: 'separator' },
         command('Settings…', 'settings', 'CmdOrCtrl+,'),
         { type: 'separator' },
@@ -281,6 +325,52 @@ async function save(win: BrowserWindow, name: string, data: () => Uint8Array | s
 async function run(win: BrowserWindow, op: string, a: any) {
   const send = (event: string, value?: string) => deliver(win, event, value)
   switch (op) {
+    case 'updateStatus':
+      return updateStatus()
+    case 'checkUpdates': {
+      if (!transfer && !staged) release = await checkRelease()
+      return updateStatus()
+    }
+    case 'cancelUpdate':
+      transfer?.abort()
+      return true
+    case 'downloadUpdate': {
+      if (!app.isPackaged || !release || release.version !== a.version || transfer || staged || quitting)
+        throw Error('Check for updates again.')
+      const current = app.getVersion(),
+        asset = choose(release, current, a.full === true)
+      if (!asset) throw Error('No new release available.')
+      transfer = new AbortController()
+      let last = -2
+      try {
+        staged = await stageUpdate(
+          join(app.getPath('userData'), 'Updates'),
+          installedApp(),
+          current,
+          release,
+          asset,
+          AbortSignal.any([transfer.signal, AbortSignal.timeout(600000)]),
+          (n) => {
+            const progress = n < 0 ? -1 : Math.floor((100 * n) / asset.size)
+            if (last !== progress && !win.isDestroyed()) send('updateProgress', String(progress))
+            last = progress
+          },
+        )
+      } finally {
+        transfer = undefined
+      }
+      return updateStatus()
+    }
+    case 'installUpdate': {
+      if (!staged || quitting || installOnQuit || a.version !== staged.target)
+        throw Error('No verified update is ready.')
+      const update = staged
+      await recheck(update)
+      if (quitting || installOnQuit || staged !== update) return false
+      installOnQuit = true
+      app.quit()
+      return true
+    }
     case 'newWindow': {
       if (quitting) throw Error('Folio is closing')
       const id = a.id

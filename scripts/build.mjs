@@ -45,7 +45,7 @@ await Promise.all([
     },
     outdir: 'dist',
     outExtension: { '.js': '.cjs' },
-    external: ['electron'],
+    external: ['electron', 'original-fs'],
   }),
   build({
     ...shared,

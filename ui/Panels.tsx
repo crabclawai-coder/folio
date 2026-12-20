@@ -1,3 +1,4 @@
+import { UpdatePanel } from './UpdatePanel'
 import { DateMention } from './DateMentions'
 import { PageProperties } from './Properties'
 import { PanelRight as PropertiesPanel } from 'lucide-react'
@@ -755,6 +756,9 @@ function SettingsPanel() {
         </select>
       </FieldLabel>
       <hr />
+      <Btn icon={Download} onClick={() => act('updates')}>
+        Check for Updates…
+      </Btn>
       <Btn icon={Mic} onClick={() => overlay({ type: 'meetingSettings' })}>
         Meeting databases
       </Btn>
@@ -950,6 +954,8 @@ export function Overlays({ m }: { m: Overlay }) {
     case 'newEvent':
     case 'newMeeting':
       return <TimeModal m={m} />
+    case 'updates':
+      return <UpdatePanel />
     case 'settings':
       return <SettingsPanel />
     case 'export':
