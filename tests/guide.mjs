@@ -37,7 +37,7 @@ try {
     if (m.type() === 'error') errors.push(m.text().slice(0, 100))
   })
   await page.goto(pathToFileURL(resolve(process.argv[2] || 'docs/Folio.html')).href)
-  assert.equal(await page.locator('article').count(), 6)
+  assert.equal(await page.locator('article').count(), 7)
   assert.ok(
     await page.evaluate(() =>
       Array.from(document.links)

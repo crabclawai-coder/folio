@@ -29,6 +29,7 @@ try {
       views: [
         { id: 'tab', type: 'table', name: 'Table' },
         { id: 'brd', type: 'board', name: 'Board', group: 'Tags' },
+        { id: 'lanes', type: 'board', name: 'Lanes', group: 'Tags', subgroup: 'Hours' },
       ],
     },
   })
@@ -95,6 +96,19 @@ try {
   assert.equal(await column('B').locator('.db-card').count(), 4)
   await view('Table')
   await checkOrder('Four One Three Two')
+  await view('Lanes')
+  await page.locator('.swimlanes').waitFor()
+  const lane = (n) =>
+    page.locator('.swimlanes details').filter({ has: page.locator('summary').filter({ hasText: n + ' ·' }) })
+  const slot = (n, key) =>
+    lane(n)
+      .locator('.column')
+      .filter({ has: page.locator('.column-title .tag[title="' + key + '"]') })
+  await slot(1, 'C').locator('.db-card').first().dragTo(slot(2, 'A'))
+  await slot(2, 'A').locator('.db-card').first().waitFor()
+  const moved = await ui('get', { id: entries[0].id })
+  assert.deepEqual(moved.props.Tags, ['B', 'A'])
+  assert.equal(moved.props.Hours, 2)
   assert.deepEqual(errors, [])
   console.log('Colour rules, column freezing, selection, and preserving other tags on a board drag passed')
 } finally {

@@ -61,6 +61,7 @@ export function mediaType(filename: string) {
     '.aif': 'audio/aiff',
     '.aiff': 'audio/aiff',
     '.webm': 'video/webm',
+    '.weba': 'audio/webm',
     '.mkv': 'video/x-matroska',
     '.m4v': 'video/mp4',
   })

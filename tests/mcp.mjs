@@ -584,6 +584,15 @@ try {
   })
   const info = await call('list_database_templates', { id: reviewProject.id })
   assert.equal(info.templates[0].id, tpl.id)
+  const scheduleArgs = {
+    id: reviewProject.id,
+    template: tpl.id,
+    version: '',
+    pattern: { start: '2035-01-01', time: '12:00', every: 1, unit: 'year', enabled: false },
+  }
+  const sch = await call('set_template_schedule', scheduleArgs)
+  assert.equal((await call('list_template_schedules', { id: reviewProject.id }))[0].enabled, false)
+  await call('set_template_schedule', { ...scheduleArgs, version: sch.schedule.version, pattern: null })
   const pick = await call('set_default_template', {
     id: reviewProject.url,
     expected_revision: info.rev,
@@ -792,6 +801,44 @@ try {
   assert.equal((await call('fetch', { id: fillRow.id })).properties.Bucket, 'Second')
   await call('apply_autofill', { ...fillTarget, edits: [{ ...reference, value: 'First' }] }, true)
   console.log('Reviewed database cell changes and invalid edits passed')
+  const actionDb = await call('create_database', {
+    title: 'Studio',
+    fields: [
+      { name: 'Done', type: 'checkbox' },
+      { name: 'Finish', type: 'button', steps: [{ type: 'set', field: 'Done', value: 'true' }] },
+    ],
+    views: [{ name: 'Overview', type: 'dashboard' }],
+  })
+  const [actionItem] = await call('create_pages', { parent: actionDb.id, pages: [{ title: 'Review' }] })
+  const actionArgs = { id: actionItem.id, expected_revision: actionItem.rev, property: 'Finish' }
+  const buttonPlan = await call('preview_button', actionArgs)
+  await call('run_button', { ...actionArgs, token: 'expired' }, true)
+  await call('run_button', { ...actionArgs, token: buttonPlan.token })
+  assert.equal((await call('fetch', { id: actionItem.id })).properties.Done, true)
+  const reportData = await call('read_report', { id: actionDb.id, view_id: actionDb.db.views[0].id })
+  assert.equal(reportData[0].value, 1)
+  const configured = await call('set_database_rules', {
+    id: actionDb.id,
+    expected_revision: actionDb.rev,
+    rules: [{ trigger: 'create', enabled: true, set: { Done: true } }],
+  })
+  assert.ok(configured.db.rules[0].id)
+  const [draftReplace] = await call('create_pages', {
+    parent: actionDb.id,
+    pages: [{ title: 'Demo', markdown: 'Blue blue bluebell' }],
+  })
+  assert.equal((await call('fetch', { id: draftReplace.id })).properties.Done, true)
+  const reqReplace = {
+    id: draftReplace.id,
+    query: 'blue',
+    whole_words: true,
+    expected_revision: draftReplace.rev,
+  }
+  const beforeReplace = await call('preview_replace', reqReplace)
+  assert.equal(beforeReplace.count, 2)
+  await call('replace_text', { ...reqReplace, replacement: 'Green', expected_count: 3 }, true)
+  await call('replace_text', { ...reqReplace, replacement: 'Green', expected_count: 2 })
+  assert.match((await call('fetch', { id: draftReplace.id })).markdown, /Green Green bluebell/)
   console.log('MCP stdio round-trip passed')
 } finally {
   await client.close()

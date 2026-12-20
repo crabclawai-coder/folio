@@ -1,3 +1,4 @@
+import { patternText } from './patterns'
 import { dateFunction } from './formula-dates'
 import type { Value } from './types'
 
@@ -321,6 +322,15 @@ function standard(name: string, args: Cell[], ctx: FormulaContext): Cell {
       }
       return n.toLocaleString('en-GB', opts)
     }
+    case 'match':
+    case 'test':
+    case 'replace':
+    case 'replaceall':
+      return patternText(name, s, t, text(c))
+    case 'style':
+    case 'unstyle':
+    case 'link':
+      return s
     case 'lower':
       return s.toLowerCase()
     case 'upper':
@@ -407,6 +417,16 @@ export function formula(source: string, get: Lookup, ctx: FormulaContext = {}): 
           local.set(identifier.name, step(args[i + 1], local))
         }
         return step(args.at(-1)!, local)
+      }
+      if (name === 'sort' && args.length === 2) {
+        const entries = list(step(args[0]))
+        return entries
+          .map((value, i) => ({
+            value,
+            key: step(args[1], new Map(vars).set('current', value).set('index', i)),
+          }))
+          .sort((a, b) => compare(a.key, b.key))
+          .map((e) => e.value)
       }
       if (['map', 'filter', 'find', 'findindex', 'some', 'every'].includes(name)) {
         if (args.length !== 2) throw Error('Use a list and an expression with current')

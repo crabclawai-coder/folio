@@ -1,4 +1,5 @@
 /** The desktop client, importer and MCP server share this model. */
+import type { Plot } from './reports'
 export type Value = string | string[] | boolean | number | null
 export type Values = Record<string, Value>
 export type Block = {
@@ -42,7 +43,31 @@ export const computedTypes: FieldType[] = [
   'formula',
   'button',
 ]
+export const rollups = [
+  'count',
+  'filled',
+  'empty',
+  'percent_empty',
+  'percent_filled',
+  'unique',
+  'show',
+  'show_unique',
+  'sum',
+  'average',
+  'median',
+  'min',
+  'max',
+  'range',
+  'checked',
+  'unchecked',
+  'percent_checked',
+  'percent_unchecked',
+  'date_span',
+] as const
 export interface Field {
+  steps?: import('./actions').ButtonStep[]
+  confirmation?: string
+  goal?: number
   autofill?: import('./autofill').FillOptions
   name: string
   type: FieldType
@@ -53,7 +78,7 @@ export interface Field {
   paired?: string
   source?: string
   target?: string
-  aggregation?: 'count' | 'sum' | 'average' | 'min' | 'max' | 'show' | 'checked'
+  aggregation?: (typeof rollups)[number]
   formula?: string
   format?: string
   set?: Values
@@ -132,7 +157,8 @@ export interface FormOptions {
   confirmation?: string
   questions?: FormQuestion[]
 }
-export interface View {
+export interface View extends Plot {
+  widgets?: import('./reports').Widget[]
   form?: FormOptions
   highlights?: Highlight[]
   freezeTitle?: boolean
@@ -141,6 +167,7 @@ export interface View {
   name: string
   type: ViewType
   group?: string
+  subgroup?: string
   groupOrder?: string[]
   groupSort?: 'manual' | 'ascending' | 'descending'
   hiddenGroups?: string[]
@@ -153,7 +180,6 @@ export interface View {
   match?: 'and' | 'or'
   sorts?: Sort[]
   widths?: Record<string, number>
-  chart?: 'bars' | 'ring' | 'line'
   metric?: string
   required?: string[]
   summary?: Record<string, string>
@@ -164,6 +190,7 @@ export interface View {
   wrap?: boolean
 }
 export interface Rule {
+  where?: FilterGroup
   id: string
   trigger: 'create' | 'change'
   field?: string

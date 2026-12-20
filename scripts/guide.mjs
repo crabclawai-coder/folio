@@ -8,6 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const files = [
   ['README.md', 'start', 'Start here'],
   ['docs/Features.md', 'features', 'Pages and projects'],
+  ['docs/Parity.md', 'parity', 'Comparison with Notion'],
   ['docs/Codex.md', 'codex', 'Codex connection'],
   ['docs/Recovery.md', 'recovery', 'Backups and local AI'],
   ['docs/Verification.md', 'migration', 'Import and export'],

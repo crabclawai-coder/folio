@@ -1,3 +1,5 @@
+import { Replace } from './Replace'
+import { MeetingRecorder } from './Recorder'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -125,6 +127,7 @@ function App() {
   const [epoch, setEpoch] = useState(0),
     [dirty, setDirty] = useState(false),
     [issue, setIssue] = useState('')
+  const [replace, showReplace] = useState<{ id: string; initial: string }>()
   const [find, setFind] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ s: string; undo?: () => void } | null>(null)
   const timer = useRef<number>(0),
@@ -257,6 +260,7 @@ function App() {
         )
       }
     }
+    showReplace(undefined)
     if (find !== null) {
       setFind(null)
       await run('find', { query: '' })
@@ -466,6 +470,19 @@ function App() {
         overlay({ type: name, id })
         break
       }
+      case 'replace':
+        if (!live.current || live.current.locked || modal) {
+          toast('Open an unlocked page first.')
+          break
+        }
+        await flush()
+        showReplace({
+          id: live.current.id,
+          initial: find || window.getSelection()?.toString().slice(0, 1024) || '',
+        })
+        setFind(null)
+        await run('find', { query: '' })
+        break
       case 'find':
         window.dispatchEvent(new Event('folio-show-all'))
         setFind('')
@@ -580,6 +597,11 @@ function App() {
         await run('print')
         break
       case 'beforeClose':
+        if (document.body.hasAttribute('data-recording')) {
+          await run('cancelClose', { token: id })
+          toast('Save or discard the recording before closing Folio.')
+          break
+        }
         document.body.inert = true
         try {
           await flush()
@@ -778,6 +800,7 @@ function App() {
   }
   return (
     <AppContext.Provider value={ctx}>
+      <MeetingRecorder />
       <div
         className={'app ' + (!sidebar ? 'hide-sidebar ' : '') + (panel ? 'has-panel' : '')}
         style={{ '--side': index.prefs.sidebar + 'px' } as React.CSSProperties}
@@ -878,6 +901,9 @@ function App() {
               <Btn label="New tab" icon={Plus} onClick={() => act('tab')} />
             </div>
           )}
+          {replace && doc?.id === replace.id && (
+            <Replace key={doc.id} page={doc} initial={replace.initial} close={() => showReplace(undefined)} />
+          )}
           {find !== null && (
             <div className="find">
               <input
@@ -896,6 +922,7 @@ function App() {
                   }
                 }}
               />
+              {doc && !doc.locked && <Btn onClick={() => act('replace')}>Replace</Btn>}
               <Btn
                 icon={X}
                 label="Close find"

@@ -99,6 +99,14 @@ try {
     'use_database_template',
     'list_database_templates',
     'set_default_template',
+    'list_template_schedules',
+    'set_template_schedule',
+    'preview_replace',
+    'replace_text',
+    'read_report',
+    'preview_button',
+    'run_button',
+    'set_database_rules',
   ])
     assert.ok(tools.includes(expected), expected + ' not available')
   console.log(

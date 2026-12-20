@@ -1,5 +1,9 @@
 # Folio
 
+[Compare Folio with Notion](docs/Parity.md) · [Explore the local workflows](docs/Features.md)
+
+Version 1.15 adds dashboards across databases, recurring templates, multi-step buttons, opt-in recording and reminders, more calculations, board sub-groups and find and replace. Build this branch to use changes newer than the latest binary release.
+
 **A local-first Notion alternative for Apple silicon Macs.** Write notes, organise projects, search attachments and ask questions about your work. Your workspace lives in SQLite and ordinary files on your Mac. There’s no Folio account, subscription or hosted block quota.
 
 [Download Folio for Mac](https://github.com/crabclawai-coder/folio/releases/latest) · [Build from source](docs/Development.md) · [Import a Notion export](docs/Verification.md) · [Connect Codex](docs/Codex.md)
@@ -8,7 +12,7 @@
 
 ## Get started
 
-Download `Folio-1.14.0-mac-arm64.zip` from Releases, extract it and move **Folio.app** to the Applications folder in your home directory. This community build is ad hoc signed and has no Apple notarisation. macOS may block a downloaded build. If so, use the [source build instructions](docs/Development.md). The core app runs without Node, Codex or the AI models once packaged.
+Download the latest Mac arm64 ZIP from Releases, extract it and move **Folio.app** to the Applications folder in your home directory. This community build is ad hoc signed and has no Apple notarisation. macOS may block a downloaded build. If so, use the [source build instructions](docs/Development.md). The core app runs without Node, Codex or the AI models once packaged.
 
 On a fresh Mac, Folio opens **Welcome to Folio**, its only example page. The screenshots here use fictional projects. Existing workspaces stay intact when you update. Start typing, press **⌘ N** for a new page or open **Templates** to create a project tracker.
 
@@ -26,7 +30,7 @@ On a fresh Mac, Folio opens **Welcome to Folio**, its only example page. The scr
 
 - **Glimmer** runs a local language model on demand. Press **⌘ J** to work with selected notes and files. Preview database autofill before accepting changes.
 - **Whisper** transcribes imported recordings locally. Review the transcript and save it alongside your meeting notes.
-- **Codex** can use the 92-tool MCP server to search, read, create and edit local records even when the window is closed. Try “Use Folio to list my overdue tasks with links.”
+- **Codex** can use the 100-tool MCP server to search, read, create and edit local records even when the window is closed. Try “Use Folio to list my overdue tasks with links.”
 - **Web Clipper** offers an optional browser button for reviewing clips.
 
 See [installation and model requirements](docs/Development.md), [the full feature guide](docs/Features.md) and [the MCP reference](docs/Codex.md).

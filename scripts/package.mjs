@@ -52,7 +52,11 @@ const [output] = await packager({
     resolve('build/folio-read'),
   ],
   protocols: [{ name: 'Folio page link', schemes: ['folio'] }],
-  extendInfo: { NSHighResolutionCapable: true, NSHumanReadableCopyright: 'Folio • GPL-3.0-only' },
+  extendInfo: {
+    NSMicrophoneUsageDescription: 'Record a meeting on this Mac when you choose Start recording.',
+    NSHighResolutionCapable: true,
+    NSHumanReadableCopyright: 'Folio • GPL-3.0-only',
+  },
 })
 const app = join(output, 'Folio.app')
 cpSync(join(output, 'LICENSE'), join(app, 'Contents/Resources/ELECTRON-LICENSE.txt'))

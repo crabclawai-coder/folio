@@ -40,6 +40,7 @@ import {
 } from 'lucide-react'
 import { LayoutEditor } from './RecordLayout'
 import { LayoutPanelTop } from 'lucide-react'
+import { RepeatTemplates } from './RepeatTemplates'
 import { NewRowMenu, rowInput } from './RowTemplates'
 import { AutofillDialog } from './Autofill'
 import { ImportRows } from './ImportRows'
@@ -68,7 +69,8 @@ import {
 } from '../core/types'
 import { Btn, FieldLabel, IconOf, Input, Modal, Pop, Row, Tag, run, useApp, type Icon } from './common'
 import { Property, FieldIcon, FieldEditor } from './Properties'
-import { CardView, ChartView, DateView, MapView, type ViewProps } from './Views'
+import { ReportView, PlotSettings } from './Reports'
+import { CardView, DateView, MapView, type ViewProps } from './Views'
 import { FormView, FormSettings, formIssue } from './Forms'
 import { PageMenu } from './Sidebar'
 
@@ -596,10 +598,16 @@ function Grid({
                                       'count',
                                       'unique',
                                       'filled',
+                                      'empty',
+                                      'percent_empty',
+                                      'percent_filled',
                                       ...(f.type === 'number' || f.type === 'formula'
-                                        ? ['sum', 'average', 'min', 'max']
+                                        ? ['sum', 'average', 'median', 'min', 'max', 'range']
                                         : []),
-                                      ...(f.type === 'checkbox' ? ['checked'] : []),
+                                      ...(f.type === 'checkbox'
+                                        ? ['checked', 'unchecked', 'percent_checked', 'percent_unchecked']
+                                        : []),
+                                      ...(f.type === 'date' ? ['min', 'max', 'date_span'] : []),
                                     ].map((fn) => (
                                       <Row
                                         key={fn}
@@ -739,7 +747,29 @@ function ViewEditor({
           {['board', 'table', 'list', 'chart', 'dashboard'].includes(v.type) && (
             <FieldLabel label="Group by">
               {combo(v.group, list, (group) =>
-                update({ group, groupOrder: [], hiddenGroups: [], groupSort: 'manual' }),
+                update({
+                  group,
+                  subgroup: group && group !== v.subgroup ? v.subgroup : undefined,
+                  groupOrder: [],
+                  hiddenGroups: [],
+                  groupSort: 'manual',
+                }),
+              )}
+            </FieldLabel>
+          )}
+          {v.type === 'board' && v.group && (
+            <FieldLabel label="Sub-group by">
+              {combo(
+                v.subgroup,
+                fields
+                  .filter(
+                    (f) =>
+                      f.name !== v.group &&
+                      !computedTypes.includes(f.type) &&
+                      !['files', 'url', 'phone', 'email'].includes(f.type),
+                  )
+                  .map((f) => f.name),
+                (subgroup) => update({ subgroup: subgroup || undefined }),
               )}
             </FieldLabel>
           )}
@@ -776,22 +806,7 @@ function ViewEditor({
           )}
           {['chart', 'dashboard'].includes(v.type) && (
             <>
-              <FieldLabel label="Chart style">
-                {combo(
-                  v.chart || 'bars',
-                  ['bars', 'ring', 'line'],
-                  (chart) => update({ chart: chart as View['chart'] }),
-                  '',
-                )}
-              </FieldLabel>
-              <FieldLabel label="Sum a numeric property">
-                {combo(
-                  v.metric,
-                  fields.filter((f) => ['number', 'formula', 'rollup'].includes(f.type)).map((f) => f.name),
-                  (metric) => update({ metric }),
-                  'Count pages',
-                )}
-              </FieldLabel>
+              <PlotSettings fields={fields} value={v} update={update} />
             </>
           )}
           {v.type === 'form' ? (
@@ -911,7 +926,10 @@ function Rules({ db, close }: { db: Summary | Page; close: () => void }) {
         </>
       }
     >
-      <p>Set a property when a page is added or a value changes. Rules run once per edit on this Mac.</p>
+      <p>
+        Set one or more properties when a page is added or a value changes. Rules run once per edit on this
+        Mac.
+      </p>
       {rules.map((rule, i) => (
         <div key={rule.id} className="rule-card">
           <div className="rule">
@@ -941,36 +959,70 @@ function Rules({ db, close }: { db: Summary | Page; close: () => void }) {
           </div>
           {rule.trigger === 'change' && (
             <div className="rule">
-              <select value={rule.field} onChange={(e) => patch(i, { field: e.target.value })}>
+              <select
+                value={rule.field || ''}
+                onChange={(e) => patch(i, { field: e.target.value || undefined, value: null })}
+              >
+                <option value="">Any property</option>
                 {fields.map((f) => (
                   <option key={f.name}>{f.name}</option>
                 ))}
               </select>
-              <span>becomes</span>
-              <input
-                value={stringValue(rule.value)}
-                placeholder="Any value"
-                onChange={(e) => patch(i, { value: e.target.value || null })}
-              />
+              {rule.field && (
+                <>
+                  <span>becomes</span>
+                  <input
+                    value={stringValue(rule.value)}
+                    placeholder="Any value"
+                    onChange={(e) => patch(i, { value: e.target.value || null })}
+                  />
+                </>
+              )}
             </div>
           )}
-          <div className="rule">
-            Set
-            <select
-              value={Object.keys(rule.set)[0]}
-              onChange={(e) => patch(i, { set: { [e.target.value]: '' } })}
-            >
-              {fields.map((f) => (
-                <option key={f.name}>{f.name}</option>
-              ))}
-            </select>
-            <span>to</span>
-            <input
-              value={stringValue(Object.values(rule.set)[0])}
-              placeholder="New value"
-              onChange={(e) => patch(i, { set: { [Object.keys(rule.set)[0]]: e.target.value } })}
-            />
-          </div>
+          <FilterBuilder
+            fields={fields}
+            title=""
+            group={rule.where || { match: 'and', filters: [] }}
+            change={(where) => patch(i, { where })}
+          />
+          {Object.entries(rule.set).map(([name, value]) => {
+            const { [name]: previous, ...rest } = rule.set
+            return (
+              <div className="rule" key={name}>
+                Set
+                <select value={name} onChange={(e) => patch(i, { set: { ...rest, [e.target.value]: '' } })}>
+                  {fields
+                    .filter((f) => !Object.hasOwn(rest, f.name))
+                    .map((f) => (
+                      <option key={f.name}>{f.name}</option>
+                    ))}
+                </select>
+                <span>to</span>
+                <input
+                  placeholder="New value"
+                  value={stringValue(value)}
+                  onChange={(e) => patch(i, { set: { ...rule.set, [name]: e.target.value } })}
+                />
+                <Btn
+                  icon={X}
+                  label="Remove change"
+                  disabled={!Object.keys(rest).length}
+                  onClick={() => patch(i, { set: rest })}
+                />
+              </div>
+            )
+          })}
+          <Btn
+            icon={Plus}
+            disabled={!fields.some((f) => !Object.hasOwn(rule.set, f.name))}
+            onClick={() => {
+              const f = fields.find((f) => !Object.hasOwn(rule.set, f.name))
+              if (f) patch(i, { set: { ...rule.set, [f.name]: '' } })
+            }}
+          >
+            Add change
+          </Btn>
         </div>
       ))}
       <Btn
@@ -1202,6 +1254,15 @@ export function DatabaseView({
                       Database rules
                     </Row>
                     <Row
+                      icon={Calendar}
+                      onClick={() => {
+                        setMode('repeat')
+                        close()
+                      }}
+                    >
+                      Recurring templates
+                    </Row>
+                    <Row
                       icon={GitBranch}
                       onClick={() => {
                         setMode('project')
@@ -1313,7 +1374,7 @@ export function DatabaseView({
       ) : view.type === 'calendar' || view.type === 'timeline' ? (
         <DateView {...props} />
       ) : view.type === 'chart' || view.type === 'dashboard' ? (
-        <ChartView {...props} />
+        <ReportView key={view.id} {...props} search={search || ''} />
       ) : view.type === 'form' ? (
         <FormView key={db.id + view.id} {...props} />
       ) : view.type === 'map' ? (
@@ -1334,6 +1395,9 @@ export function DatabaseView({
       {mode === 'property' && <FieldEditor db={db} field={field} close={() => setMode('')} />}
       {mode === 'project' && <ProjectSettings project={db} view={view} close={() => setMode('')} />}
       {mode === 'layout' && <LayoutEditor db={db} close={() => setMode('')} />}
+      {mode === 'repeat' && (
+        <RepeatTemplates id={db.id} templates={allRows.filter((r) => r.template)} close={() => setMode('')} />
+      )}
       {mode === 'rules' && <Rules db={db} close={() => setMode('')} />}
     </div>
   )

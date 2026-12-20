@@ -27,10 +27,12 @@ import { validateMeetings } from './meetings'
 import { checkedRange } from './dates'
 type Item = Page | Summary
 import { checkOptions } from './autofill'
+import { validPlot, widgetTypes } from './reports'
 import { verifyForm } from './forms'
 export function validateDatabase(db: Database) {
   if (!db?.title?.trim() || !Array.isArray(db.fields) || !db.views?.length)
     throw Error('Every database needs a title property and a view')
+  for (const r of db.rules || []) if (r.where) checkFilters(r.where.filters)
   const names = new Set([db.title.toLowerCase()])
   for (const f of db.fields) {
     if (
@@ -51,6 +53,23 @@ export function validateDatabase(db: Database) {
   if (db.layout) completeLayout(db)
   validateMeetings(db)
   for (const view of db.views) {
+    validPlot(view)
+    if (view.widgets) {
+      if (view.widgets.length > 48 || new Set(view.widgets.map((w) => w.id)).size !== view.widgets.length)
+        throw Error('Use distinct widgets, up to 48.')
+      for (const w of view.widgets) {
+        if (
+          !w.id ||
+          typeof w.title !== 'string' ||
+          !widgetTypes.includes(w.kind) ||
+          ![1, 2, 3, 4].includes(w.width ?? 2) ||
+          ![1, 2, 3].includes(w.height ?? 1)
+        )
+          throw Error('Invalid dashboard widget')
+        validPlot(w)
+        checkFilters(w.filters || [])
+      }
+    }
     verifyForm(db, view)
     checkFilters(view.filters ?? [])
     for (const h of view.highlights ?? []) {
@@ -243,6 +262,38 @@ export function aggregate(values: Value[], fn = 'count'): Value {
   const nonempty = values.filter((v) => !empty(v)),
     nums = nonempty.map(Number).filter(Number.isFinite)
   switch (fn) {
+    case 'median': {
+      nums.sort((a, b) => a - b)
+      const mid = Math.floor(nums.length / 2)
+      return nums.length ? (nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2) : null
+    }
+    case 'date_span': {
+      const dates = nonempty.map((v) => Date.parse(str(v).slice(0, 10))).filter(Number.isFinite)
+      return dates.length ? (Math.max(...dates) - Math.min(...dates)) / 86400000 : null
+    }
+    case 'range':
+      return nums.length ? Math.max(...nums) - Math.min(...nums) : null
+    case 'show_unique':
+      return [...new Set(nonempty.flat().map(str))].join(', ')
+    case 'unchecked':
+      return values.filter((v) => v === false).length
+    case 'empty':
+      return values.length - nonempty.length
+    case 'percent_empty':
+    case 'percent_filled':
+    case 'percent_unchecked': {
+      const n =
+        fn === 'percent_empty'
+          ? values.length - nonempty.length
+          : fn === 'percent_filled'
+            ? nonempty.length
+            : values.filter((v) => v === false).length
+      return values.length ? Number(((100 * n) / values.length).toFixed(2)) : null
+    }
+    case 'percent_checked':
+      return values.length
+        ? Number(((100 * values.filter((v) => v === true).length) / values.length).toFixed(2))
+        : null
     case 'show':
       return nonempty.map(str).join(', ')
     case 'sum':
@@ -376,6 +427,17 @@ export function queryRows<T extends Item>(
       if (diff) return diff
     }
     return a.order - b.order
+  })
+}
+/** A saved view action may only use records visible in at least one non-hidden group. */
+export function savedRows<T extends Item>(rows: T[], view: View, get: ReturnType<typeof calculator>) {
+  const visible = queryRows(rows, view, get)
+  const hidden = view.hiddenGroups
+  if (!view.group || !hidden?.length || !['table', 'board', 'list', 'chart'].includes(view.type))
+    return visible
+  return visible.filter((row) => {
+    const group = get(row, view.group!)
+    return (Array.isArray(group) && group.length ? group : [str(group)]).some((k) => !hidden.includes(k))
   })
 }
 export function groupRows<T extends Item>(

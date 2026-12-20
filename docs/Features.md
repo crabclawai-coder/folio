@@ -29,7 +29,7 @@ Add or rename a tab, choose an icon, and arrange its shortcuts and sections. In 
 
 ## Finding things
 
-Press **⌘ K**. Type a few words, wrap a phrase in quotation marks, or paste the original Notion link. Expand **Filters** to limit the search to a section, titles, favourites, an author, an edit window, or pages containing a comment, checklist or attachment. Choose the order that suits the search. **⌘ F** finds text on the open page.
+Press **⌘ K**. Type a few words, wrap a phrase in quotation marks, or paste the original Notion link. Expand **Filters** to limit the search to a section, titles, favourites, an author, an edit window, or pages containing a comment, checklist or attachment. Choose the order that suits the search. **⌘ F** finds text on the open page. **⌘ ⌥ F** opens Find and replace. Check a match before selecting **Replace this** or **Replace all**. The first matched character supplies the formatting. Code is optional. A replacement stays within a block, link or table cell.
 
 Right-click a block and copy its link, or press **⌘ ⌥ C** inside a block. A link can open a particular paragraph. In a database, use **Database options → Copy link to view** to keep the filters and layout. Leave Folio installed for these local links.
 
@@ -137,7 +137,7 @@ Open **Meetings → Meeting databases**. Create one with a table and calendar, o
 
 Open a local event and select **New meeting note** to copy its date, title and event link. Use the links above the note to jump to sections or return to the event. **Link event** connects another event without rescheduling the meeting. In **Meetings**, search by participant, title or ISO date and filter by destination. The [Notion Notetaker guide](https://www.notion.com/en-gb/help/how-to-use-notion-notetaker) describes the related hosted features.
 
-For existing audio or video, choose **Meetings → Import recording**, then **Transcribe locally**. Whisper supports English or automatic language detection. Correct the editable text before adding it to the note. A recording in the Files library can also become a new meeting note. No microphone, meeting bot or call capture is enabled.
+For existing audio or video, choose **Meetings → Import recording**, then **Transcribe locally**. Whisper supports English or automatic language detection. Correct the editable text before adding it to the note. A recording in the Files library can also become a new meeting note. Microphone recording is optional and starts only after explicit consent.
 
 ## Using Glimmer and writing skills
 
@@ -199,6 +199,26 @@ Select **Open in new window** from a page menu or hold **⌥ ⇧** when clicking
 | ⌘ , | Settings |
 | ⌘ ⇧ E · ⌘ P | Export · print |
 | ⌘ B · ⌘ I · ⌘ U | Bold · italic · underline |
+
+## Reports, repeat work and recording
+
+**Dashboards** · Add a Dashboard view, choose **Edit dashboard → Add widget**, select a database and optionally a source view. Choose a display, size and filters. Move, duplicate or expand the widget as needed, then **Save dashboard**. Shared filters apply where a property has the same name and type. Check the source and filter indicator on each widget. Board sub-groups are set separately in view settings.
+
+**Charts** · Choose a grouping property, calculation, interval and order. Click a plotted value to inspect the rows or choose the download arrow for a PNG. Each record counts once in the overall total, even when it occurs under multiple tags. A running total accumulates distinct records in display order.
+
+**Buttons** · Add a Button property and use **Add action** to build a sequence. The preview uses the original row values. Use {{title}}, {{today}}, {{me}} or the exact name of a property in double braces. Choose **Run button** after checking the targets. Up to 30 actions can edit up to 200 existing rows. Normal rules and reciprocal relations also apply, so check those settings before a bulk change.
+
+**Rules** · Under **Database options → Database rules**, select page creation, a specific property change or any property change. Add conditions on stored values, then **Add change** for additional values. Rules run once in order on an edit. A button or rule never runs a shell command.
+
+**Repeating work** · Create a row template from **New**, then open **Database options → Recurring templates**. Choose days, weekdays, weeks, months or years and local time. A start date on the 31st uses the last available day in a shorter month. The next long month uses the original date. When the app reopens after missed dates it creates one current page. A missing template or locked database pauses the schedule. Schedules are local to this workspace and need setting up again after a portable import.
+
+**Reminders** · Turn on **Inbox → Desktop reminders** for a silent, generic macOS notice while Folio is running. Allow notifications for Folio in macOS. Notices start with reminders that fall due after enabling the control. Open Inbox for the details.
+
+**Meeting audio** · Open **Meetings → Record meeting** and obtain everyone's agreement. Start, pause, resume and stop as needed. Listen, save the recording, then choose **Transcribe locally** if Whisper is installed. Use **Listen by timestamp** to check a passage. Recording stops just before two hours. Save before closing the window. Unsaved audio is lost if the app crashes.
+
+**Progress and formulas** · Choose a progress bar or ring in a number property and set a positive goal. Try `match("Ref 105", "[0-9]+")`, `replaceAll("a b", " ", "-")` or `["green","red"].sort(current.length())`. The pattern functions use RE2 syntax. Escape a backslash twice inside a formula string.
+
+See [Comparison with Notion](Parity.md) for remaining differences.
 
 ## Scope
 

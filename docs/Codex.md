@@ -1,6 +1,6 @@
 # Use Folio with Codex
 
-After [installing the bridge](Development.md), the local server is registered as **folio** for this Mac user. Its 92 tools and page resources are available to Codex independently of the Folio window. The personal skill is installed at `~/.agents/skills/folio/SKILL.md`.
+After [installing the bridge](Development.md), the local server is registered as **folio** for this Mac user. Its 100 tools and page resources are available to Codex independently of the Folio window. The personal skill is installed at `~/.agents/skills/folio/SKILL.md`.
 
 ## Everyday requests
 
@@ -62,6 +62,9 @@ The resource `folio://workspace` lists top-level pages. `folio://page/{id}` expo
 | Page decoration | `list_page_art` |
 | Pages and blocks | `create_pages`, `update_page`, `edit_block`, `edit_passage`, `move_block`, `insert_linked_block`, `move_pages`, `duplicate_page`, `update_page_favorites`, `delete_pages`, `restore_pages` |
 | Databases | `create_database`, `query_data_sources`, `update_data_source`, `set_relation_pair`, `create_view`, `update_view`, `preview_formula`, `reorder_rows`, `preview_row_import`, `import_rows` |
+| Reviewed text replacement | `preview_replace`, `replace_text` |
+| Reports and actions | `read_report`, `preview_button`, `run_button`, `set_database_rules` |
+| Recurring templates | `list_template_schedules`, `set_template_schedule` |
 | Database templates | `list_database_templates`, `set_default_template`, `use_database_template` |
 | Forms | `get_form`, `submit_form` |
 | Comments | `get_comments`, `create_comment`, `create_suggested_edit`, `update_comment` |

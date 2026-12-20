@@ -33,7 +33,7 @@ import {
   walkBlocks,
 } from './blocks'
 import { sourceView, today, type ChecklistItem } from './types'
-import { calculator, filterRules, queryRows, rowDefaults, typed, validateDatabase } from './compute'
+import { calculator, filterRules, matches, queryRows, rowDefaults, typed, validateDatabase } from './compute'
 import {
   cleanId,
   blockInLink,
@@ -76,7 +76,17 @@ export function remapReferences<T>(object: T, replacements: Map<string, string>)
   return JSON.parse(JSON.stringify(object), function (key, value) {
     if (typeof value !== 'string') return value
     if (
-      (['id', 'parent', 'page', 'relation', 'event', 'defaultTemplate', 'meetingDatabase'].includes(key) ||
+      ((key === 'source' && this.kind && this.id) ||
+        [
+          'id',
+          'parent',
+          'page',
+          'relation',
+          'event',
+          'defaultTemplate',
+          'meetingDatabase',
+          'database',
+        ].includes(key) ||
         Array.isArray(this)) &&
       replacements.has(value)
     )
@@ -385,12 +395,17 @@ export class Workspace {
   }
   private rowValues(db: Database, changes: Values, old?: Values) {
     const props = { ...old, ...typed(changes, db, !!old) }
+    const changed = Object.keys(changes).filter((k) => JSON.stringify(old?.[k]) !== JSON.stringify(props[k]))
+    const passes = (f: import('./types').FilterNode): boolean =>
+      'filters' in f
+        ? !f.filters.length || (f.match === 'and' ? f.filters.every(passes) : f.filters.some(passes))
+        : db.fields.some((x) => x.name === f.field) && matches(props[f.field] ?? null, f)
     for (const rule of db.rules || []) {
+      if ((old && !changed.length) || (rule.where && !passes(rule.where))) continue
       if (!rule.enabled || rule.trigger !== (old ? 'change' : 'create')) continue
       if (
         rule.field &&
-        (!(rule.field in changes) ||
-          old?.[rule.field] === props[rule.field] ||
+        (!changed.includes(rule.field) ||
           (rule.value != null && stringValue(rule.value) !== stringValue(props[rule.field])))
       )
         continue
@@ -767,6 +782,7 @@ export class Workspace {
         if (v.date === from) v.date = to
         if (v.end === from) v.end = to
         if (v.group === from) v.group = to
+        if (v.subgroup === from) v.subgroup = to
         if (v.metric === from) v.metric = to
         for (const f of [
           ...filterRules(v.filters ?? []),
@@ -795,6 +811,8 @@ export class Workspace {
       }
       for (const rule of db.rules || []) {
         if (rule.field === from) rule.field = to
+        for (const filter of filterRules(rule.where?.filters || []))
+          if (filter.field === from) filter.field = to
         replace(rule.set)
       }
       for (const template of db.templates || []) replace(template.props)
@@ -806,8 +824,45 @@ export class Workspace {
         const links = config.fields
           .filter((f) => f.type === 'relation' && f.relation === id)
           .map((f) => f.name)
-        if (!local && !links.length) return false
         let changed = false
+        for (const v of config.views)
+          for (const w of v.widgets || []) {
+            if (w.source ? w.source === id : local) {
+              if (w.group === from) {
+                w.group = to
+                changed = true
+              }
+              if (w.metric === from) {
+                w.metric = to
+                changed = true
+              }
+              for (const f of filterRules(w.filters || []))
+                if (f.field === from) {
+                  f.field = to
+                  changed = true
+                }
+            }
+          }
+        for (const f of config.fields)
+          if (f.type === 'button') {
+            const swap = (input: string) => input.split('{{' + from + '}}').join('{{' + to + '}}')
+            if (local && f.confirmation) f.confirmation = swap(f.confirmation)
+            for (const step of f.steps || []) {
+              if ((step.database ? step.database === id : local) && step.field === from) {
+                step.field = to
+                changed = true
+              }
+              if (local) {
+                if (step.value)
+                  step.value = step.expression
+                    ? renameFormula(step.value, from, to, links, true)
+                    : swap(step.value)
+                if (step.title) step.title = swap(step.title)
+                if (step.text) step.text = swap(step.text)
+              }
+            }
+          }
+        if (!local && !links.length) return changed
         for (const f of config.fields) {
           if (f.type === 'rollup' && f.source && links.includes(f.source) && f.target === from) {
             f.target = to

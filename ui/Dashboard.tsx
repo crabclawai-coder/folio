@@ -706,7 +706,7 @@ function AllPages() {
         </div>
         <div className="spacer" />
         <small>{selected.length} items</small>
-        {meetings && index.speech && <ImportRecording />}
+        {meetings && <ImportRecording />}
         {!bin && (
           <Btn
             icon={Plus}
@@ -757,6 +757,10 @@ function AllPages() {
   )
 }
 function InboxView() {
+  const [alerts, updateAlerts] = useState<{ enabled: boolean; supported: boolean }>()
+  useEffect(() => {
+    run('reminderAlerts').then(updateAlerts)
+  }, [])
   const { index, pages, byId, nav, prefs, update, setPanel, refresh } = useApp()
   const [all, set] = useState(false)
   const comments = index.comments
@@ -778,6 +782,16 @@ function InboxView() {
           All
         </Btn>
         <span className="spacer" />
+        {alerts?.supported && (
+          <label title="While Folio is open. No page titles appear in notifications.">
+            <input
+              type="checkbox"
+              checked={alerts.enabled}
+              onChange={async (e) => updateAlerts(await run('reminderAlerts', { enable: e.target.checked }))}
+            />{' '}
+            Desktop reminders
+          </label>
+        )}
         <Btn onClick={() => prefs({ readAt: new Date().toISOString() })} icon={Check}>
           Mark comments read
         </Btn>

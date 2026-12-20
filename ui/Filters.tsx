@@ -60,7 +60,7 @@ export function FilterBuilder({
 }) {
   const { pages } = useApp()
   const { filters, match } = group
-  const blank = (): Filter => ({ field: title, op: 'contains', value: '' })
+  const blank = (): Filter => ({ field: title || fields[0]?.name, op: 'contains', value: '' })
   const replace = (i: number, next: Filter | FilterGroup) =>
     change({ ...group, filters: filters.map((v, j) => (i === j ? next : v)) })
   const drop = (i: number) => {
@@ -123,7 +123,7 @@ export function FilterBuilder({
                 edit({ field: e.target.value, op: allowed(field)[0], value: defaultValue(field) })
               }}
             >
-              {[title, ...fields.map((f) => f.name)].map((n) => (
+              {[title, ...fields.map((f) => f.name)].filter(Boolean).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>

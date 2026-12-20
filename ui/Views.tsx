@@ -14,7 +14,7 @@ import {
   type View,
 } from '../core/types'
 import { groupEdit, highlight } from '../core/arrange'
-import { calculator, groupRows, aggregate } from '../core/compute'
+import { calculator, groupRows } from '../core/compute'
 import { Btn, Empty, IconOf, PageLink, Pop, Row, Tag, colour, coverUrl, useApp, when } from './common'
 import { rescheduled, calendarFinalDay, dateParts, moveDate, type CalEntry } from '../core/dates'
 export interface ViewProps {
@@ -404,7 +404,7 @@ function Card({
 export function CardView({ db, rows, view, get, visible, newRow }: ViewProps) {
   const { update, byId, peek, nav } = useApp(),
     [target, set] = useState<string | null>(null)
-  const dragging = useRef<{ p: Summary; from: string } | null>(null)
+  const dragging = useRef<{ p: Summary; from: string; lane: string } | null>(null)
   const show = (id: string, e: React.MouseEvent) =>
     e.altKey && e.shiftKey
       ? nav(id, 'window')
@@ -432,163 +432,118 @@ export function CardView({ db, rows, view, get, visible, newRow }: ViewProps) {
   const field = db.db!.fields.find((f) => f.name === view.group)
   const grouped = groupRows(rows, field, get, view)
   const writable = field && !db.locked && !computedTypes.includes(field.type)
-  const changes = (key: string) => groupEdit(field, key)
+  const sub =
+    field &&
+    db.db!.fields.find(
+      (f) => f.name === view.subgroup && f.name !== field.name && !computedTypes.includes(f.type),
+    )
+  const lanes = sub
+    ? groupRows(rows, sub, get, { hideEmpty: view.hideEmpty })
+    : [['', rows] as [string, Summary[]]]
+  if (sub && lanes.length * grouped.length > 1500)
+    return <p>Narrow the board with a filter or group by a property with fewer values.</p>
   return (
-    <div className="board horizontal">
-      {grouped.map(([key, items]) => (
-        <div
-          key={key}
-          className={'column ' + (target === key ? 'drag-target' : '')}
-          onDragOver={(e) => {
-            if (dragging.current && writable && e.dataTransfer.types.includes('application/folio-row')) {
-              e.preventDefault()
-              set(key)
-            }
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node)) set(null)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            set(null)
-            const moved = dragging.current
-            dragging.current = null
-            if (moved && writable && moved.from !== key && moved.p.parent === db.id)
-              void update(moved.p.id, { props: groupEdit(field, key, moved.from, moved.p) }, moved.p.rev)
-          }}
-        >
-          <div className="column-title">
-            <Tag
-              value={byId.get(key)?.title || key || 'No ' + (field?.name || 'group')}
-              dot
-              shade={field?.colours?.[key]}
-            />
-            <small>{items.length}</small>
-            <span className="spacer" />
-            {!db.locked && (
-              <Btn label={'New in ' + key} icon={Plus} size={15} onClick={() => newRow(changes(key))} />
-            )}
-          </div>
-          {items.map((p) => (
-            <Card
-              key={p.id}
-              p={p}
-              get={get}
-              open={show}
-              tint={highlight(view, p, get)}
-              drag={
-                writable
-                  ? (active) => {
-                      dragging.current = active ? { p, from: key } : null
-                      if (!active) set(null)
+    <div className={sub ? 'horizontal swimlanes' : ''}>
+      {lanes.map(([lane, subset]) => {
+        const changes = (key: string) => ({ ...groupEdit(field, key), ...groupEdit(sub, lane) })
+        const ids = new Set(subset.map((r) => r.id))
+        const laneBoard = (
+          <div className={sub ? 'board' : 'board horizontal'}>
+            {grouped.map(([key, all]) => {
+              const items = sub ? all.filter((r) => ids.has(r.id)) : all
+              const cell = JSON.stringify([key, lane])
+              return (
+                <div
+                  key={key}
+                  className={'column ' + (target === cell ? 'drag-target' : '')}
+                  onDragOver={(e) => {
+                    if (
+                      dragging.current &&
+                      writable &&
+                      e.dataTransfer.types.includes('application/folio-row')
+                    ) {
+                      e.preventDefault()
+                      set(cell)
                     }
-                  : undefined
-              }
-              visible={visible.filter((f) => f.name !== field?.name)}
-            />
-          ))}
-          {!db.locked && (
-            <Btn className="board-add" icon={Plus} onClick={() => newRow(changes(key))}>
-              New page
-            </Btn>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-export function ChartView({ db, rows, view, get, visible, newRow }: ViewProps) {
-  const group = db.db!.fields.find((f) => f.name === view.group)
-  const groups = groupRows(rows, group, get, view)
-  const values = groups.map(([name, list]) => ({
-    label: name || 'Empty',
-    value: view.metric
-      ? Number(
-          aggregate(
-            list.map((p) => get(p, view.metric!)),
-            'sum',
-          ),
-        )
-      : list.length,
-  }))
-  const total = values.reduce((s, v) => s + v.value, 0),
-    max = Math.max(...values.map((v) => Math.abs(v.value)), 1)
-  const palette = ['#5390ca', '#59a58a', '#db9460', '#9982c5', '#d07784', '#62adb0', '#cba44e']
-  let offset = 0
-  const stops = values
-    .map(({ value }, i) => {
-      const old = offset
-      offset += (100 * value) / (total || 1)
-      return palette[i % palette.length] + ' ' + old + '% ' + offset + '%'
-    })
-    .join(', ')
-  const chart = (
-    <div className="chart-view">
-      <h3>
-        {view.metric || 'Pages'} by {group?.name || 'group'}
-      </h3>
-      {view.chart === 'ring' && (
-        <div className="ring" style={{ background: 'conic-gradient(' + stops + ')' }}>
-          <span>{total.toLocaleString('en-GB')}</span>
-        </div>
-      )}
-      {view.chart === 'line' && (
-        <svg viewBox="0 0 600 160" className="line-chart">
-          <polyline
-            fill="none"
-            stroke="#4d91c8"
-            strokeWidth="3"
-            points={values
-              .map(({ value }, i) =>
-                [10 + (i * 580) / (values.length - 1 || 1), 150 - (value / max) * 140].join(','),
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) set(null)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    set(null)
+                    const moved = dragging.current
+                    dragging.current = null
+                    if (
+                      moved &&
+                      writable &&
+                      (moved.from !== key || moved.lane !== lane) &&
+                      moved.p.parent === db.id
+                    ) {
+                      const props = {
+                        ...(moved.from !== key ? groupEdit(field, key, moved.from, moved.p) : {}),
+                        ...(moved.lane !== lane ? groupEdit(sub, lane, moved.lane, moved.p) : {}),
+                      }
+                      void update(moved.p.id, { props }, moved.p.rev)
+                    }
+                  }}
+                >
+                  <div className="column-title">
+                    <Tag
+                      value={byId.get(key)?.title || key || 'No ' + (field?.name || 'group')}
+                      dot
+                      shade={field?.colours?.[key]}
+                    />
+                    <small>{items.length}</small>
+                    <span className="spacer" />
+                    {!db.locked && (
+                      <Btn
+                        label={'New in ' + key}
+                        icon={Plus}
+                        size={15}
+                        onClick={() => newRow(changes(key))}
+                      />
+                    )}
+                  </div>
+                  {items.map((p) => (
+                    <Card
+                      key={p.id}
+                      p={p}
+                      get={get}
+                      open={show}
+                      tint={highlight(view, p, get)}
+                      drag={
+                        writable
+                          ? (active) => {
+                              dragging.current = active ? { p, from: key, lane } : null
+                              if (!active) set(null)
+                            }
+                          : undefined
+                      }
+                      visible={visible.filter((f) => f.name !== field?.name)}
+                    />
+                  ))}
+                  {!db.locked && (
+                    <Btn className="board-add" icon={Plus} onClick={() => newRow(changes(key))}>
+                      New page
+                    </Btn>
+                  )}
+                </div>
               )
-              .join(' ')}
-          />
-        </svg>
-      )}
-      {values.map(({ label, value }, i) => (
-        <div key={label} className="bar">
-          <span className="truncate" title={label}>
-            {label}
-          </span>
-          <div>
-            <b
-              style={{
-                width: (view.chart === 'ring' ? 3 : (100 * Math.abs(value)) / max) + '%',
-                background: palette[i % palette.length],
-              }}
-            />
+            })}
           </div>
-          <strong>{value.toLocaleString('en-GB')}</strong>
-        </div>
-      ))}
-    </div>
-  )
-  if (view.type === 'chart') return chart
-  return (
-    <div className="db-dashboard">
-      <div className="db-metric">
-        <span>Total pages</span>
-        <b>{rows.length}</b>
-      </div>
-      <div className="db-metric">
-        <span>{group?.name || 'Groups'}</span>
-        <b>{groups.filter(([, items]) => items.length).length}</b>
-      </div>
-      <div className="db-metric">
-        <span>{view.metric || 'Edited today'}</span>
-        <b>{view.metric ? total : rows.filter((p) => p.updated.slice(0, 10) === today()).length}</b>
-      </div>
-      {chart}
-      <div className="chart-view">
-        <h3>Latest updates</h3>
-        {[...rows]
-          .sort((a, b) => b.updated.localeCompare(a.updated))
-          .slice(0, 10)
-          .map((p) => (
-            <PageLink id={p.id} key={p.id} hint={<small>{when(p.updated)}</small>} />
-          ))}
-      </div>
+        )
+        return sub ? (
+          <details open key={lane}>
+            <summary>
+              {byId.get(lane)?.title || lane || 'No ' + sub.name} · {subset.length}
+            </summary>
+            {laneBoard}
+          </details>
+        ) : (
+          <React.Fragment key={lane}>{laneBoard}</React.Fragment>
+        )
+      })}
     </div>
   )
 }

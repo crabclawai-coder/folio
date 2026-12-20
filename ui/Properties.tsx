@@ -1,3 +1,4 @@
+import { ActionButton, StepEditor } from './Actions'
 import { RecordFields } from './RecordLayout'
 import { FillSettings } from './Autofill'
 import { fillTypes, checkOptions } from '../core/autofill'
@@ -27,6 +28,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  rollups,
   computedTypes,
   fieldTypes,
   formatNumber,
@@ -105,6 +107,8 @@ export function Property({
         onChange={(e) => change(e.target.checked)}
       />
     )
+  if (f.type === 'button' && p && (f.steps?.length || f.confirmation))
+    return <ActionButton field={f} row={p} locked={locked} />
   if (f.type === 'button')
     return (
       <Btn className="border" disabled={locked || !button} onClick={() => button?.(f.set ?? {})}>
@@ -313,7 +317,21 @@ export function Property({
     if (!editing)
       return (
         <button className="number-read" title={String(v)} onClick={() => edit(true)} disabled={locked}>
-          {formatNumber(v, f.format)}
+          {['bar', 'ring'].includes(f.format) ? (
+            <span className="number-progress">
+              <i
+                className={'progress-' + f.format}
+                style={
+                  {
+                    '--progress': Math.min(100, Math.max(0, (100 * v) / (f.goal || 100))) + '%',
+                  } as React.CSSProperties
+                }
+              />
+              {v.toLocaleString('en-GB')} / {f.goal || 100}
+            </span>
+          ) : (
+            formatNumber(v, f.format)
+          )}
         </button>
       )
     return (
@@ -528,6 +546,8 @@ export function FieldEditor({ db, field, close }: { db: Summary | Page; field?: 
         config.title.toLowerCase() === next.name.toLowerCase()
       )
         throw Error('That name is already in use')
+      if (next.type === 'number' && next.goal !== undefined && next.goal <= 0)
+        throw Error('Choose a positive target.')
       if (next.autofill) checkOptions(next, next.autofill)
       if (next.type === 'formula') parseFormula(next.formula || '')
       let current = await currentDatabase()
@@ -594,9 +614,22 @@ export function FieldEditor({ db, field, close }: { db: Summary | Page; field?: 
         <FieldLabel label="Display as">
           <select value={f.format || ''} onChange={(e) => patch({ format: e.target.value })}>
             <option value="">Number</option>
+            <option value="bar">Progress bar</option>
+            <option value="ring">Progress ring</option>
             <option value="pound">Pounds sterling</option>
             <option value="percent">Percentage</option>
           </select>
+        </FieldLabel>
+      )}
+      {f.type === 'number' && ['bar', 'ring'].includes(f.format || '') && (
+        <FieldLabel label="Target">
+          <input
+            type="number"
+            min="0.001"
+            step="any"
+            value={f.goal ?? 100}
+            onChange={(e) => patch({ goal: Number(e.target.value) })}
+          />
         </FieldLabel>
       )}
       {['select', 'multi_select', 'status', 'person'].includes(f.type) && (
@@ -689,8 +722,10 @@ export function FieldEditor({ db, field, close }: { db: Summary | Page; field?: 
               value={f.aggregation ?? 'count'}
               onChange={(e) => patch({ aggregation: e.target.value as Field['aggregation'] })}
             >
-              {['count', 'sum', 'min', 'max', 'average', 'show', 'checked'].map((x) => (
-                <option key={x}>{x}</option>
+              {rollups.map((x) => (
+                <option key={x} value={x}>
+                  {x.replaceAll('_', ' ')}
+                </option>
               ))}
             </select>
           </FieldLabel>
@@ -698,26 +733,31 @@ export function FieldEditor({ db, field, close }: { db: Summary | Page; field?: 
       )}
       {f.type === 'button' && (
         <>
-          <FieldLabel label="Set property">
-            <select
-              value={Object.keys(f.set || {})[0] || ''}
-              onChange={(e) => patch({ set: { [e.target.value]: '' } })}
-            >
-              <option value="">Select…</option>
-              {config.fields
-                .filter((x) => !computedTypes.includes(x.type))
-                .map((x) => (
-                  <option key={x.name}>{x.name}</option>
-                ))}
-            </select>
-          </FieldLabel>
-          {f.set && (
-            <FieldLabel label="Set to">
-              <input
-                value={stringValue(Object.values(f.set)[0])}
-                onChange={(e) => patch({ set: { [Object.keys(f.set!)[0]]: e.target.value } })}
-              />
-            </FieldLabel>
+          <StepEditor owner={db} field={f} change={patch} />
+          {(!f.steps?.length || !!f.set) && (
+            <>
+              <FieldLabel label="Set property">
+                <select
+                  value={Object.keys(f.set || {})[0] || ''}
+                  onChange={(e) => patch({ set: e.target.value ? { [e.target.value]: '' } : undefined })}
+                >
+                  <option value="">Select…</option>
+                  {config.fields
+                    .filter((x) => !computedTypes.includes(x.type))
+                    .map((x) => (
+                      <option key={x.name}>{x.name}</option>
+                    ))}
+                </select>
+              </FieldLabel>
+              {f.set && (
+                <FieldLabel label="Set to">
+                  <input
+                    value={stringValue(Object.values(f.set)[0])}
+                    onChange={(e) => patch({ set: { [Object.keys(f.set!)[0]]: e.target.value } })}
+                  />
+                </FieldLabel>
+              )}
+            </>
           )}
         </>
       )}

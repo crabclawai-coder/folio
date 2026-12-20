@@ -6177,3 +6177,76 @@ button.record-heading:hover {
   background: var(--canvas);
   line-height: 1.5;
 }
+.action-card {
+  background: var(--canvas);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.action-card .form-field {
+  margin: 9px 0 0;
+}
+.number-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.progress-bar {
+  height: 7px;
+  width: 50px;
+  border-radius: 9px;
+  background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress));
+}
+.progress-ring {
+  width: 20px;
+  height: 20px;
+  border-radius: 100%;
+  background: conic-gradient(var(--accent) var(--progress), var(--line) var(--progress));
+  mask: radial-gradient(circle, transparent 47%, #000 49%);
+}
+.swimlanes details {
+  width: max-content;
+  min-width: 100%;
+  border-top: 1px solid var(--line);
+}
+.swimlanes summary {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0 4px;
+}
+.swimlanes .board {
+  padding-bottom: 14px;
+}
+.swimlanes .column {
+  min-height: 90px;
+}
+.transcript-segments {
+  max-height: 175px;
+  overflow: auto;
+}
+.transcript-segments button {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  gap: 14px;
+  padding: 5px 8px;
+  line-height: 1.45;
+}
+.transcript-segments button:hover {
+  background: var(--hover);
+}
+.transcript-segments time {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}

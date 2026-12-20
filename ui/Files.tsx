@@ -196,7 +196,7 @@ export function ImportRecording() {
   const [busy, working] = useState(false)
   const add = async (file: File) => {
     if (
-      !/\.(?:mp3|wav|m4a|flac|ogg|aac|aiff?|mp4|mov|m4v|mkv|webm)$/i.test(file.name) ||
+      !/\.(?:mp3|wav|m4a|flac|ogg|aac|aiff?|mp4|mov|m4v|mkv|webm|weba)$/i.test(file.name) ||
       file.size > 512 * 1024 * 1024
     ) {
       toast('Choose a supported recording up to 512 MB.')
@@ -237,6 +237,9 @@ export function ImportRecording() {
       />
       <Btn className="border" icon={Mic} disabled={busy} onClick={() => input.current?.click()}>
         Import recording
+      </Btn>
+      <Btn icon={Mic} className="border" onClick={() => window.dispatchEvent(new Event('folio-record'))}>
+        Record meeting
       </Btn>
     </>
   )
@@ -299,6 +302,35 @@ function Transcript({ item, close }: { item: Item; close: () => void }) {
       {text ? (
         <>
           <b>Review transcript</b>
+          <details>
+            <summary>Listen by timestamp</summary>
+            <div className="transcript-segments">
+              {text.split('\n').map((line, i) => {
+                const m = /^(\d\d):(\d\d):(\d\d)\s+(.+)/.exec(line)
+                if (!m) return null
+                return (
+                  <button
+                    key={i}
+                    onClick={async (e) => {
+                      const media = e.currentTarget
+                        .closest('.file-dialog')
+                        ?.querySelector<HTMLMediaElement>('audio,video')
+                      if (!media) return
+                      try {
+                        media.currentTime = 3600 * Number(m[1]) + 60 * Number(m[2]) + Number(m[3])
+                        await media.play()
+                      } catch {
+                        fail('Playback unavailable. Open the saved recording to listen.')
+                      }
+                    }}
+                  >
+                    <time>{line.slice(0, 8)}</time>
+                    {m[4]}
+                  </button>
+                )
+              })}
+            </div>
+          </details>
           <textarea rows={6} aria-label="Transcript" value={text} onChange={(e) => set(e.target.value)} />
           <div className="row-actions">
             <Btn icon={Copy} onClick={() => run('copy', { text })}>
@@ -492,6 +524,11 @@ export function FilePreview() {
       </div>
       {readableFile(item) && documentType(item.name) !== 'text' && (
         <DocumentText item={item} key={item.id} close={() => show(null)} />
+      )}
+      {!index.speech && ['Audio', 'Videos'].includes(group) && (
+        <p className="muted">
+          Install local Whisper transcription using the offline guide to transcribe recordings.
+        </p>
       )}
       {index.speech && ['Audio', 'Videos'].includes(group) && (
         <Transcript item={item} key={item.id} close={() => show(null)} />

@@ -23,6 +23,7 @@ import { openSync, readSync, closeSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { exportLibrary } from './library'
+import { frequencies, schedules, setSchedule } from './repeat'
 import { Workspace, fileUrl } from './store'
 import { fillTasks, fillLimit } from './autofill'
 import { applyFill, previewFill } from './autofillRunner'
@@ -30,11 +31,13 @@ import { askGlimmer, previewGlimmer, glimmerAvailable, cancelGlimmer } from './g
 import { speechAvailable, transcribe, cancelSpeech } from './speech'
 import { editPassage, listBlocks, locateBlock, transferBlock } from './content'
 import { block, blocksText, editBlock, parseMarkdown } from './blocks'
-import { calculator } from './compute'
+import { calculator, typed, filterRules } from './compute'
+import { replaceText } from './replace'
 import { compareVersions, versionBody } from './history'
 import { taskPlan, projectFields } from './projects'
 import { fileBlock, mediaType, backupFolder } from './transfer'
 import {
+  rollups,
   cleanId,
   blockInLink,
   fieldTypes,
@@ -71,7 +74,27 @@ const str = z.string(),
 const val = z.union([str, z.number(), z.boolean(), z.array(str), z.null()])
 const props = z.record(str, val)
 const fillOptions = z.object({ task: z.enum(fillTasks), instruction: str.max(1200).optional() })
+import { runButton, stepKinds } from './actions'
 const field = z.object({
+  goal: z.number().positive().optional(),
+  confirmation: str.optional(),
+  steps: z
+    .array(
+      z.object({
+        type: z.enum(stepKinds),
+        field: str.optional(),
+        value: str.optional(),
+        expression: z.boolean().optional(),
+        database: str.optional(),
+        view: str.optional(),
+        page: str.optional(),
+        title: str.optional(),
+        text: str.optional(),
+        open: z.boolean().optional(),
+      }),
+    )
+    .max(30)
+    .optional(),
   autofill: fillOptions.optional(),
   name: str.min(1),
   type: z.enum(fieldTypes),
@@ -80,7 +103,7 @@ const field = z.object({
   source: str.optional(),
   target: str.optional(),
   formula: str.optional(),
-  aggregation: z.enum(['count', 'sum', 'average', 'min', 'max', 'show', 'checked']).optional(),
+  aggregation: z.enum(rollups).optional(),
   format: str.optional(),
   set: props.optional(),
 })
@@ -94,6 +117,14 @@ const filters = z
     'Each entry is a property condition or a nested group with match and filters. Three levels including the top group.',
   )
 const sorts = z.array(z.object({ field: str, desc: z.boolean().optional() }))
+import { chartTypes, measures, periods, widgetTypes, report } from './reports'
+const chartSettings = {
+  chart: z.enum(chartTypes).optional(),
+  measure: z.enum(measures).optional(),
+  rank: z.enum(['largest', 'smallest', 'default']).optional(),
+  period: z.enum(periods).optional(),
+  cumulative: z.boolean().optional(),
+}
 const layout = {
   required: z.array(str).optional(),
   form: z
@@ -125,6 +156,7 @@ const layout = {
   name: str.optional(),
   type: z.enum(viewTypes).optional(),
   group: str.optional(),
+  subgroup: str.optional(),
   groupOrder: z.array(str).optional(),
   groupSort: z.enum(['manual', 'ascending', 'descending']).optional(),
   hideEmpty: z.boolean().optional(),
@@ -136,7 +168,26 @@ const layout = {
   sorts: sorts.optional(),
   match: z.enum(['and', 'or']).optional(),
   metric: str.optional(),
-  chart: z.enum(['bars', 'line', 'ring']).optional(),
+  ...chartSettings,
+  widgets: z
+    .array(
+      z.object({
+        id: str.min(1),
+        title: str,
+        kind: z.enum(widgetTypes),
+        source: str.optional(),
+        view: str.optional(),
+        width: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+        height: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+        metric: str.optional(),
+        group: str.optional(),
+        filters: filters.optional(),
+        match: matchMode.optional(),
+        ...chartSettings,
+      }),
+    )
+    .max(48)
+    .optional(),
 }
 const pagination = {
   limit: z.number().int().min(1).max(200).default(50),
@@ -1053,6 +1104,140 @@ tool(
       return { rev: db.update(p.id, { db: p.db }, a.expected_revision).rev, moved: a.rows.length, view: v.id }
     }),
   'update',
+)
+const searchBody = {
+  id,
+  expected_revision: rev,
+  query: str.min(1).max(1024),
+  case_sensitive: z.boolean().optional(),
+  whole_words: z.boolean().optional(),
+  include_code: z.boolean().optional(),
+}
+tool(
+  'preview_replace',
+  'Review literal matches in page text and table cells before a replacement. Returns the first 100 matches and total.',
+  searchBody,
+  (a) => {
+    const page = db.get(a.id)
+    if (page.rev !== a.expected_revision) throw Error('Page changed. Fetch it again.')
+    const hits = replaceText(page.blocks, {
+      query: a.query,
+      caseSensitive: a.case_sensitive,
+      words: a.whole_words,
+      code: a.include_code,
+    })
+    return { count: hits.length, matches: hits.slice(0, 100) }
+  },
+)
+tool(
+  'replace_text',
+  'Replace reviewed literal matches on one page. Supply the original revision and exact count from preview_replace. Optionally specify a single zero-based occurrence. Empty replacement deletes matching text.',
+  {
+    ...searchBody,
+    expected_count: rev,
+    replacement: str.max(8192),
+    occurrence: z.number().int().nonnegative().optional(),
+  },
+  (a) => {
+    const page = db.get(a.id)
+    if (page.rev !== a.expected_revision || page.locked) throw Error('Page changed or locked.')
+    const hits = replaceText(
+      page.blocks,
+      { query: a.query, caseSensitive: a.case_sensitive, words: a.whole_words, code: a.include_code },
+      a.replacement,
+      a.occurrence === undefined ? undefined : [a.occurrence],
+    )
+    if (hits.length !== a.expected_count || (a.occurrence ?? 0) >= hits.length)
+      throw Error('Review the matches again.')
+    return summary(db.update(page.id, { blocks: page.blocks }, page.rev))
+  },
+  'update',
+)
+tool(
+  'set_database_rules',
+  'Replace the complete set of property change rules in an unlocked database. Fetch and preserve existing rules unless explicitly removing them. Runs locally for future edits.',
+  {
+    id,
+    expected_revision: rev,
+    rules: z
+      .array(
+        z.object({
+          id: str.min(1).optional(),
+          enabled: z.boolean(),
+          trigger: z.enum(['create', 'change']),
+          field: str.optional(),
+          value: val.optional(),
+          where: z.object({ filters, match: matchMode }).optional(),
+          set: props,
+        }),
+      )
+      .max(100),
+  },
+  (a) => {
+    const p = database(a.id)
+    if (p.locked) throw Error('Unlock the database.')
+    const rules = a.rules.map((r) => {
+      if (!Object.keys(r.set).length) throw Error('Specify an action.')
+      const fields = filterRules(r.where?.filters || []).map((f) => f.field)
+      if (r.field) fields.push(r.field)
+      if (fields.some((k) => !p.db.fields.some((f) => f.name === k))) throw Error('Unknown property.')
+      return { ...r, id: r.id || uid(), set: typed(r.set, p.db, true) }
+    })
+    if (new Set(rules.map((r) => r.id)).size !== rules.length) throw Error('Use a separate ID for each rule.')
+    return result(db.update(p.id, { db: { ...p.db, rules } }, a.expected_revision))
+  },
+  'update',
+)
+tool(
+  'list_template_schedules',
+  'List local recurring database templates, next creation times and paused schedules.',
+  { id },
+  (a) => schedules(db, a.id),
+)
+tool(
+  'set_template_schedule',
+  'Configure a recurring template only on explicit request. Runs when the desktop app is open, once after missed dates. Use local YYYY-MM-DD and HH:mm, every 1 for weekday. Version is empty for new schedules. Null removes a schedule.',
+  {
+    id,
+    template: id,
+    version: str,
+    pattern: z
+      .object({
+        start: str,
+        time: str,
+        unit: z.enum(frequencies),
+        every: z.number().int().min(1).max(99),
+        enabled: z.boolean(),
+      })
+      .nullable(),
+  },
+  (a) => ({ schedule: setSchedule(db, a.id, a.template, a.version, a.pattern) }),
+  'update',
+)
+tool(
+  'preview_button',
+  'Review all changes from a local database button on a specific row. Inspect every target and action before use.',
+  { id, expected_revision: rev, property: str },
+  (a) => runButton(db, a.id, a.property, a.expected_revision),
+)
+tool(
+  'run_button',
+  'Apply a reviewed database button plan atomically. Requires the token from preview_button. Only run actions requested by the user.',
+  { id, expected_revision: rev, property: str, token: str.min(1) },
+  (a) => runButton(db, a.id, a.property, a.expected_revision, a.token),
+  'update',
+)
+tool(
+  'read_report',
+  'Read a chart or dashboard, including multi-database widgets, calculated totals and up to 100 matching rows per widget. Use widget_id and group_key to drill down.',
+  { id, view_id: str, widget_id: str.optional(), group_key: str.optional(), search: str.optional() },
+  (a) =>
+    db.readSnapshot(() => {
+      const p = database(a.id),
+        v = p.db.views.find((v) => v.id === a.view_id)
+      if (!v || !['chart', 'dashboard'].includes(v.type)) throw Error('Choose a chart or dashboard.')
+      return report(p, v, db.list(), a.search, a.widget_id, a.group_key)
+    }),
 )
 tool(
   'create_view',

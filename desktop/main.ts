@@ -8,7 +8,9 @@ import {
   session,
   Menu,
   clipboard,
+  Notification,
   nativeTheme,
+  systemPreferences,
   net,
   type MenuItemConstructorOptions,
 } from 'electron'
@@ -33,6 +35,9 @@ import { previewRows, importRows } from '../core/spreadsheet'
 import { submitForm } from '../core/forms'
 import { readDocument } from '../core/documents'
 import { saveChat } from '../core/chats'
+import { checkAlerts, reminderAlerts } from '../core/alerts'
+import { schedules, setSchedule, runDue } from '../core/repeat'
+import { runButton } from '../core/actions'
 import { applyFill, previewFill } from '../core/autofillRunner'
 import { askGlimmer, previewGlimmer, glimmerAvailable, cancelGlimmer } from '../core/glimmer'
 import { blocksText, parseMarkdown } from '../core/blocks'
@@ -75,6 +80,10 @@ let quitting = false,
   sequence = 0
 let glimmerWindow: BrowserWindow | undefined, speechWindow: BrowserWindow | undefined
 const start = 'folio-app://ui/index.html'
+const captureRequests = new Map<number, number>()
+function allowMic(contents: Electron.WebContents | null) {
+  return !!contents && contents.getURL() === start && (captureRequests.get(contents.id) || 0) > Date.now()
+}
 function currentWindow(): BrowserWindow | undefined {
   const current = BrowserWindow.getFocusedWindow()
   if (current && windows.has(current)) return current
@@ -219,6 +228,7 @@ function installMenus() {
         { type: 'separator' },
         command('Search workspace', 'search', 'CmdOrCtrl+K'),
         command('Find in page', 'find', 'CmdOrCtrl+F'),
+        command('Find and replace…', 'replace', 'CmdOrCtrl+Alt+F'),
         command('Copy link to block', 'block-link', 'CmdOrCtrl+Alt+C'),
         command('Comment on selection', 'newComment', 'CmdOrCtrl+Shift+M'),
       ],
@@ -290,6 +300,18 @@ async function run(win: BrowserWindow, op: string, a: any) {
       }))
     case 'extractText':
       return readDocument(db, a.id)
+    case 'requestMicrophone': {
+      if (!win.isFocused() || a?.consent !== true) throw Error('Confirm consent in the meeting window first.')
+      if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone')))
+        throw Error('Allow Folio under System Settings → Privacy & Security → Microphone, then reopen Folio.')
+      if (win.isDestroyed() || win.webContents.getURL() !== start)
+        throw Error('The meeting window has closed.')
+      captureRequests.set(win.webContents.id, Date.now() + 15000)
+      return true
+    }
+    case 'releaseMicrophone':
+      captureRequests.delete(win.webContents.id)
+      return true
     case 'transcribe':
       if (speechWindow) throw Error('A recording is already being transcribed')
       speechWindow = win
@@ -303,6 +325,17 @@ async function run(win: BrowserWindow, op: string, a: any) {
       return true
     case 'serial':
       return db.serial
+    case 'reminderAlerts': {
+      const supported = Notification.isSupported()
+      if (a.enable === true && !supported) throw Error('Desktop notifications are unavailable.')
+      return { supported, enabled: !!reminderAlerts(db, a.enable) }
+    }
+    case 'schedules':
+      return schedules(db, a.id)
+    case 'schedule':
+      return setSchedule(db, a.id, a.template, a.version, a.pattern)
+    case 'runButton':
+      return runButton(db, a.id, a.property, a.rev, a.confirm)
     case 'get':
       return db.get(a.id, true)
     case 'backlinks':
@@ -436,6 +469,12 @@ async function run(win: BrowserWindow, op: string, a: any) {
       return parseMarkdown(a.markdown)
     case 'batch':
       return db.transaction(() => a.items.map((i: any) => db.update(i.id, i.patch, i.rev)))
+    case 'chartImage': {
+      const bytes = Buffer.from(a.bytes)
+      if (bytes.length > 32000000 || bytes.readUInt32BE(0) !== 0x89504e47)
+        throw Error('Expected a PNG chart.')
+      return save(win, safeName(a.name).slice(0, 100) + '.png', () => bytes)
+    }
     case 'copy':
       await clipboard.writeText(String(a.text))
       return true
@@ -711,6 +750,48 @@ app.on('will-quit', () => {
 })
 app.whenReady().then(() => {
   db = new Workspace()
+  const tick = () => {
+    try {
+      runDue(db)
+    } catch {
+      console.warn('Folio could not check recurring templates. Will retry in a minute.')
+    }
+  }
+  tick()
+  const remind = () => {
+    try {
+      checkAlerts(db, (count) => {
+        const n = new Notification({
+          title: 'Folio',
+          body:
+            count === 1
+              ? 'A reminder is due. Open your Inbox.'
+              : count + ' reminders are due. Open your Inbox.',
+          silent: true,
+        })
+        n.on('click', () => {
+          if (quitting) return
+          const win = currentWindow()
+          if (!win) createWindow('inbox')
+          else {
+            win.show()
+            win.focus()
+            deliver(win, 'open', 'inbox')
+          }
+        })
+        n.show()
+      })
+    } catch {
+      console.warn('Folio could not check desktop reminders.')
+    }
+  }
+  const timer = setInterval(() => {
+    tick()
+    remind()
+  }, 60000)
+  remind()
+  timer.unref()
+  app.once('will-quit', () => clearInterval(timer))
   if (
     (!process.env.FOLIO_HOME || process.env.FOLIO_WELCOME === '1') &&
     !db.one('SELECT id FROM pages LIMIT 1')
@@ -739,8 +820,23 @@ app.whenReady().then(() => {
     })
     if (page && !pending) pending = page.id
   }
-  session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  session.defaultSession.setPermissionRequestHandler((w, p, done, details) => {
+    const allow =
+      p === 'media' &&
+      allowMic(w) &&
+      details.isMainFrame &&
+      'mediaTypes' in details &&
+      details.mediaTypes?.length === 1 &&
+      details.mediaTypes[0] === 'audio'
+    done(!!allow)
+  })
+  session.defaultSession.setPermissionCheckHandler(
+    (w, p, origin, details) =>
+      p === 'media' &&
+      allowMic(w) &&
+      origin.replace(/\/$/, '') === 'folio-app://ui' &&
+      details.mediaType === 'audio',
+  )
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (_details, done) => done({ cancel: true }),
